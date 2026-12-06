@@ -1,0 +1,4 @@
+project_id = "omnibiz"
+
+[functions.tenant-users]
+verify_jwt = true

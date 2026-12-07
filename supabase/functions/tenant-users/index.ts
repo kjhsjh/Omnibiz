@@ -72,6 +72,34 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    // ---------------------------------------------------------------- reset password (super admin only)
+    if (action === 'reset_password') {
+      if (!isSuperAdmin) {
+        return new Response(JSON.stringify({ error: 'Réservé au Super Admin' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const targetUserId: string | undefined = body.user_id;
+      const newPassword: string | undefined = body.password ? String(body.password) : undefined;
+      if (!targetUserId || !newPassword || newPassword.length < 6) {
+        return new Response(JSON.stringify({ error: 'user_id et mot de passe (6 caractères min.) requis' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const { error: updErr } = await admin.auth.admin.updateUserById(targetUserId, { password: newPassword });
+      if (updErr) {
+        return new Response(JSON.stringify({ error: updErr.message }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     // ---------------------------------------------------------------- remove
     if (action === 'remove') {
       const targetUserId: string | undefined = body.user_id;

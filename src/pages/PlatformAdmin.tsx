@@ -3,12 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import {
   Globe2, Building2, Users, DollarSign, TrendingUp, Plus, Pencil, Trash2,
   Moon, Sun, Languages, LayoutGrid, Layers, CreditCard, Megaphone, LogOut,
-  Power, Search,
+  Power, Search, KeyRound,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { callTenantUsers } from '@/lib/tenant-users';
 import { useT, formatMoney } from '@/lib/i18n-hooks';
+import UsersView from './UsersView';
+import ChangePasswordModal from './ChangePasswordModal';
 import {
   Card, StatCard, Button, Badge, Modal, Field, inputClass, DataTable,
   PageHeader, statusTone, BarChart, ConfirmDelete, SearchInput,
@@ -30,7 +32,7 @@ interface Plan { id: string; name: string; description: string; monthly_price: n
 interface ModuleRow { id: string; key: string; name: string; description: string; is_core: boolean }
 interface Announcement { id: string; title: string; body: string; level: string; created_at: string }
 
-type Tab = 'overview' | 'tenants' | 'categories' | 'modules' | 'plans' | 'announcements';
+type Tab = 'overview' | 'tenants' | 'categories' | 'modules' | 'plans' | 'announcements' | 'users';
 
 export default function PlatformAdmin() {
   const t = useT();
@@ -54,6 +56,7 @@ export default function PlatformAdmin() {
   const [announceModal, setAnnounceModal] = useState<null | Partial<Announcement>>(null);
   const [confirmDel, setConfirmDel] = useState<{ kind: string; id: string } | null>(null);
   const [search, setSearch] = useState('');
+  const [pwdModal, setPwdModal] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -231,6 +234,7 @@ export default function PlatformAdmin() {
     { key: 'modules', label: t('sa.modules'), icon: LayoutGrid },
     { key: 'plans', label: t('sa.plans'), icon: CreditCard },
     { key: 'announcements', label: t('sa.announcements'), icon: Megaphone },
+    { key: 'users', label: t('sa.users'), icon: Users },
   ];
 
   return (
@@ -248,6 +252,9 @@ export default function PlatformAdmin() {
             </div>
           </div>
           <div className="flex items-center gap-1.5">
+            <Button variant="ghost" size="sm" onClick={() => setPwdModal(true)}>
+              <KeyRound className="h-4 w-4" />
+            </Button>
             <Button variant="ghost" size="sm" onClick={() => setLocale(locale === 'fr' ? 'en' : locale === 'en' ? 'ar' : 'fr')}>
               <Languages className="h-4 w-4" />
               {locale.toUpperCase()}
@@ -553,6 +560,8 @@ export default function PlatformAdmin() {
                 </>
               )}
 
+              {tab === 'users' && <UsersView />}
+
               {tab === 'announcements' && (
                 <>
                   <PageHeader
@@ -784,6 +793,8 @@ export default function PlatformAdmin() {
           <Button variant="danger" onClick={doDelete}>{t('sa.delete')}</Button>
         </div>
       </Modal>
+
+      <ChangePasswordModal open={pwdModal} onClose={() => setPwdModal(false)} />
     </div>
   );
 }

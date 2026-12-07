@@ -4,7 +4,7 @@ import {
   Globe2, Moon, Sun, Languages, LogOut, Loader2, LayoutDashboard, Package, Boxes,
   ClipboardList, CreditCard, Wallet, Users, CalendarDays, Sparkles, BookOpen,
   GraduationCap, Presentation, ClipboardCheck, UserCheck, Building2, UserCog,
-  BarChart3, ShoppingCart, TrendingUp, AlertTriangle, FileText, UserPlus,
+  BarChart3, ShoppingCart, TrendingUp, AlertTriangle, FileText, UserPlus, KeyRound,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
@@ -13,6 +13,7 @@ import { Card, StatCard, BarChart, Badge, statusTone } from '@/components/ui';
 import { MODULE_ICONS, RESOURCES } from '@/lib/resources';
 import ResourceView from './ResourceView';
 import TeamView from './TeamView';
+import ChangePasswordModal from './ChangePasswordModal';
 
 interface Tenant {
   id: string;
@@ -43,6 +44,7 @@ export default function WorkspacePage() {
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
   const [loading, setLoading] = useState(true);
   const [isOwner, setIsOwner] = useState(false);
+  const [pwdModal, setPwdModal] = useState(false);
 
   // dashboard data
   const [stats, setStats] = useState<{ revenue: number; expenses: number; orders: number; customers: number; products: number; lowStock: number; monthly: { label: string; value: number }[]; recent: Row[] } | null>(null);
@@ -186,6 +188,9 @@ export default function WorkspacePage() {
             <button onClick={() => setLocale(locale === 'fr' ? 'en' : locale === 'en' ? 'ar' : 'fr')} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
               <Languages className="h-4 w-4" />
             </button>
+            <button onClick={() => setPwdModal(true)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title="Mon compte">
+              <KeyRound className="h-4 w-4" />
+            </button>
             <button onClick={() => setDark(!dark)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -292,6 +297,8 @@ export default function WorkspacePage() {
           )}
         </main>
       </div>
+
+      <ChangePasswordModal open={pwdModal} onClose={() => setPwdModal(false)} />
     </div>
   );
 }

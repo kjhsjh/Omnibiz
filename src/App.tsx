@@ -28,6 +28,10 @@ function Shell() {
     <Routes>
       <Route path="/signin" element={!profile ? <AuthPage mode="signin" /> : <Navigate to="/" replace />} />
       <Route path="/signup" element={!profile ? <AuthPage mode="signup" /> : <Navigate to="/" replace />} />
+      <Route
+        path="/ws/:tenantId"
+        element={!profile ? <Navigate to="/signin" replace /> : <WorkspacePage />}
+      />
       <Route path="/*" element={!profile ? <Navigate to="/signin" replace /> : <Root />} />
     </Routes>
   );

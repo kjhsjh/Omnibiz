@@ -122,7 +122,7 @@ export default function PlatformAdmin() {
     if (!data.name) return;
     const payload = {
       name: data.name,
-      slug: data.slug || data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      slug: (data.slug || data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')) + '-' + Math.random().toString(36).slice(2, 6),
       owner_email: data.owner_email ?? '',
       category_id: data.category_id || null,
       plan_id: data.plan_id || null,

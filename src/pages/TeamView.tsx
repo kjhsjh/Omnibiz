@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth';
 import { callTenantUsers } from '@/lib/tenant-users';
 import {
   Card, Button, Modal, Field, inputClass, DataTable, PageHeader,
@@ -43,7 +44,7 @@ export default function TeamView({ tenantId }: { tenantId: string }) {
         .eq('tenant_id', tenantId),
       supabase.from('tenants').select('owner_id').eq('id', tenantId).maybeSingle(),
     ]);
-    setMembers((membersRes.data as MemberRow[]) ?? []);
+    setMembers((membersRes.data as unknown as MemberRow[]) ?? []);
     setOwnerId((tenantRes.data as TenantInfo | null)?.owner_id ?? null);
     setLoading(false);
   }, [tenantId]);

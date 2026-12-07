@@ -30,7 +30,7 @@ const ICONS: Record<string, typeof Package> = { ...MODULE_ICONS, TrendingUp };
 
 export default function WorkspacePage() {
   const { tenantId: paramId } = useParams();
-  const { memberships, locale, setLocale, signOut } = useAuth();
+  const { memberships, userId, locale, setLocale, signOut } = useAuth();
   const navigate = useNavigate();
   const t = useT();
 

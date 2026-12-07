@@ -590,6 +590,9 @@ export default function PlatformAdmin() {
 
       {/* modals */}
       <Modal open={!!tenantModal} onClose={() => setTenantModal(null)} title={tenantModal?.id ? t('sa.edit') : t('sa.newTenant')}>
+        {tenantError && (
+          <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{tenantError}</p>
+        )}
         {tenantModal && (
           <form
             className="space-y-4"
@@ -604,7 +607,7 @@ export default function PlatformAdmin() {
                 category_id: String(fd.get('category_id') ?? ''),
                 plan_id: String(fd.get('plan_id') ?? ''),
                 status: String(fd.get('status') ?? 'active'),
-              });
+              }, String(fd.get('owner_password') ?? ''));
             }}
           >
             <Field label={t('sa.name')} required>
@@ -616,6 +619,11 @@ export default function PlatformAdmin() {
             <Field label="E-mail propriétaire">
               <input name="owner_email" type="email" defaultValue={tenantModal.owner_email} className={inputClass} dir="ltr" />
             </Field>
+            {!tenantModal.id && (
+              <Field label="Mot de passe du propriétaire">
+                <input name="owner_password" type="password" minLength={6} className={inputClass} placeholder="6 caractères min. (optionnel)" dir="ltr" />
+              </Field>
+            )}
             <Field label={t('sa.sector')}>
               <select name="category_id" defaultValue={tenantModal.category_id} className={inputClass}>
                 <option value="">—</option>

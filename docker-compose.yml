@@ -27,6 +27,7 @@ services:
       NODE_ENV: production
       PORT: 3001
       MYSQL_HOST: db
+      MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
       AUTO_MIGRATE: "true"
     depends_on:
       db:

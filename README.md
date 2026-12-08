@@ -18,7 +18,7 @@ docker compose up --build
 
 L’application (frontend et API) sera accessible sur `http://localhost:3001`; le healthcheck est `http://localhost:3001/api/health`. Le volume Docker `omnibiz_mysql_data` conserve les données MySQL. Les migrations SQL et les catalogues sont appliqués automatiquement au démarrage du serveur. Pour arrêter les conteneurs sans supprimer les données : `docker compose down`. **Ne lancez pas `docker compose down -v` si vous voulez conserver la base.**
 
-En production, ne publiez pas le port MySQL; Compose le lie par défaut à `127.0.0.1`. Placez l’application derrière HTTPS et sauvegardez le volume MySQL.
+Compose active la récupération de la clé RSA MySQL uniquement entre les deux conteneurs de son réseau privé; le port MySQL côté hôte reste lié à `127.0.0.1`. Pour une base MySQL externe ou un autre réseau, configurez `MYSQL_SSL=true` avec une chaîne de confiance système ou fournissez `MYSQL_SSL_CA_FILE`/`MYSQL_SSL_CA_BASE64`. Ne mettez pas `MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL=true` sur un réseau non maîtrisé. En production, placez l’application derrière HTTPS et sauvegardez le volume MySQL.
 
 ## Développement sans Docker
 
@@ -36,7 +36,7 @@ npm run server:dev
 npm run dev
 ```
 
-Vite relaie `/api` vers `http://127.0.0.1:3001`. Sans `BOOTSTRAP_ADMIN_EMAIL`, le premier compte créé en développement devient Super Admin, à condition qu’aucun Super Admin n’existe déjà.
+Vite relaie `/api` vers `http://127.0.0.1:3001`. Sans `BOOTSTRAP_ADMIN_EMAIL`, le premier compte créé en développement devient Super Admin, à condition qu’aucun Super Admin n’existe déjà. Pour un MySQL local sans TLS utilisant `caching_sha2_password`, activez `MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL=true` uniquement si la connexion reste sur une machine/réseau de confiance; préférez TLS pour les connexions distantes.
 
 ## Migration des données existantes depuis Supabase
 

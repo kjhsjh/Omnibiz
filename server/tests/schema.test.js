@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { TABLES, RELATIONS } from '../tables.js';
+import { projection } from '../data-api.js';
 
 const schema = await readFile(new URL('../migrations/001_schema.sql', import.meta.url), 'utf8');
 const dataApi = await readFile(new URL('../data-api.js', import.meta.url), 'utf8');
 const importer = await readFile(new URL('../scripts/import-supabase.js', import.meta.url), 'utf8');
+const dbConfig = await readFile(new URL('../db.js', import.meta.url), 'utf8');
 
 function tableDdl(table) {
   const escaped = table.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -37,6 +39,11 @@ test('les relations imbriquées ne ciblent que des tables et colonnes existantes
       assert.ok(TABLES[relation.table].columns.has(relation.foreign), `${table}.${name}: colonne distante absente`);
     }
   }
+});
+
+test('la projection normalise les lignes SELECT selon le nom de table', () => {
+  const row = projection({ id: 'profile-1', is_super_admin: 1, email: 'admin@example.invalid' }, ['id', 'is_super_admin'], 'profiles');
+  assert.deepEqual(row, { id: 'profile-1', is_super_admin: true });
 });
 
 test('les fichiers de migration SQL sont exclusivement MySQL et idempotents côté DDL', () => {
@@ -75,4 +82,9 @@ test('l’import valide le snapshot avant un remplacement MySQL transactionnel',
   assert.ok(importer.includes('await connection.beginTransaction();'));
   assert.ok(importer.includes('await connection.rollback();'));
   assert.doesNotMatch(importer, /FOREIGN_KEY_CHECKS\s*=\s*0/i);
+});
+
+test('la configuration réseau MySQL garde la validation TLS et la récupération de clé désactivée par défaut', () => {
+  assert.ok(dbConfig.includes('rejectUnauthorized: true'));
+  assert.ok(dbConfig.includes("process.env.MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true'"));
 });

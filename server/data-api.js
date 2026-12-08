@@ -194,10 +194,11 @@ async function validateTenantReferences(connection, table, row) {
   }
 }
 
-function projection(row, fields, meta) {
-  if (fields.includes('*')) return normalizeRow(meta, row);
+export function projection(row, fields, table) {
+  const normalized = normalizeRow(table, row);
+  if (fields.includes('*')) return normalized;
   const result = {};
-  for (const field of fields) if (Object.hasOwn(row, field)) result[field] = normalizeRow(meta, row)[field];
+  for (const field of fields) if (Object.hasOwn(normalized, field)) result[field] = normalized[field];
   return result;
 }
 
@@ -222,7 +223,7 @@ async function shapeRows(connection, table, rows, selection, user, grants) {
   const shaped = [];
   for (const raw of rows) {
     const parent = normalizeRow(table, raw);
-    const result = baseFields.length ? projection(parent, baseFields, TABLES[table]) : {};
+    const result = baseFields.length ? projection(parent, baseFields, table) : {};
     for (const relation of relations) {
       const localValue = parent[relation.local];
       if (localValue == null || !(await relationAllowed(connection, relation, parent, user, grants))) {
@@ -237,7 +238,7 @@ async function shapeRows(connection, table, rows, selection, user, grants) {
       const related = normalizeRow(relation.table, relatedRows[0]);
       result[relation.name] = relation.fields.includes('*')
         ? related
-        : projection(related, relation.fields, TABLES[relation.table]);
+        : projection(related, relation.fields, relation.table);
     }
     shaped.push(result);
   }

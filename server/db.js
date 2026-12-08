@@ -1,9 +1,18 @@
 import mysql from 'mysql2/promise';
+import { readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const sslCa = process.env.MYSQL_SSL_CA_FILE
+  ? readFileSync(process.env.MYSQL_SSL_CA_FILE)
+  : process.env.MYSQL_SSL_CA_BASE64
+    ? Buffer.from(process.env.MYSQL_SSL_CA_BASE64, 'base64')
+    : null;
+const ssl = (sslCa || process.env.MYSQL_SSL === 'true')
+  ? { ...(sslCa ? { ca: sslCa } : {}), rejectUnauthorized: true }
+  : undefined;
 
 export const pool = mysql.createPool({
   host: process.env.MYSQL_HOST || '127.0.0.1',
@@ -17,6 +26,8 @@ export const pool = mysql.createPool({
   charset: 'utf8mb4',
   timezone: 'Z',
   decimalNumbers: true,
+  ssl,
+  allowPublicKeyRetrieval: process.env.MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
 });
 
 export async function pingDatabase() {

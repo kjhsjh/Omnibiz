@@ -28,14 +28,15 @@
 - Demo data seeded for 5 businesses with 6 months of realistic orders, invoices, payments, expenses.
 - Full CRUD + search implemented for products, orders, invoices, payments, expenses, customers, suppliers, appointments, services, courses, students, teachers, exams, attendance, branches.
 - Super Admin dashboard: platform stats, business management (create/edit/suspend/delete/open), announcements.
-- **Owner creation flow (fixed)**: Super Admin designates an owner when creating a business. Server calls now send the required public anon key; server errors are surfaced in the UI instead of being silently swallowed. Owner password is **mandatory** at business creation.
-- **Repair flow for legacy businesses**: businesses created without owner accounts can be attached retroactively via the edit (pencil) modal — set owner email + chosen password, save, then refresh "Utilisateurs" so the account appears; "Ouvrir" then works.
-- Owner-only "Employés" tab in workspace: owner adds/removes members (roles: Directeur, Comptable, Responsable ventes, Employé, Enseignant, Client); not self/owner. Member ops run through a secure server function verifying caller is Super Admin or owner.
-- Super Admin "Utilisateurs" tab lists all platform accounts with search and admin password reset (via secure Super-Admin-only server function). Self password change via "Mon compte" for all users.
+- **Owner creation flow (fixed)**: Super Admin designates an owner at business creation; server calls send the required public anon key; server errors surfaced in UI; owner password mandatory at creation.
+- **Repair flow for legacy businesses**: businesses created without owner accounts can be attached retroactively via the edit modal (owner email + password), then refresh "Utilisateurs"; "Ouvrir" then works.
+- Owner-only "Employés" tab: owner adds/removes members (roles: Directeur, Comptable, Responsable ventes, Employé, Enseignant, Client); not self/owner. Member ops run through a secure server function verifying caller is Super Admin or owner.
+- Super Admin "Utilisateurs" tab: all platform accounts with search and admin password reset (Super-Admin-only server function). Self password change via "Mon compte".
 
 ## Open questions & assumptions
 
+- **Supabase → MySQL migration (active)**: user requested migrating off Supabase. No code changed yet; scoped that Supabase is used for DB, auth, security (RLS), and server functions — migration requires a backend layer with equivalent auth and access rules. Awaiting user confirmation: "MySQL réel" (external server) vs "base locale" (local, serverless). Existing Supabase data kept intact during migration.
 - Customer-facing QR ordering page for restaurants — proposed, next candidate.
 - Online payments for subscriptions — proposed, not yet built.
 - Custom per-business roles — possible follow-up.
-- Existing demo businesses lack owner accounts until repaired via the edit flow (passwords cannot be invented); verify owner creation works end-to-end after the fix.
+- Existing demo businesses lack owner accounts until repaired via the edit flow; verify owner creation works end-to-end after the fix.

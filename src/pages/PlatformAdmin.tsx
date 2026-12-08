@@ -21,6 +21,7 @@ interface Tenant {
   name: string;
   slug: string;
   status: string;
+  owner_id?: string | null;
   owner_email: string;
   created_at: string;
   category_id: string;
@@ -71,7 +72,7 @@ export default function PlatformAdmin() {
       supabase.from('subscription_plans').select('*').order('sort_order'),
       supabase.from('platform_modules').select('*').order('name'),
       supabase.from('announcements').select('*').order('created_at', { ascending: false }),
-      supabase.from('tenant_users').select('user_id', { count: 'exact', head: true }),
+      supabase.from('profiles').select('id', { count: 'exact', head: true }),
     ]);
     setTenants(tn.data ?? []);
     setCategories(ct.data ?? []);
@@ -119,54 +120,81 @@ export default function PlatformAdmin() {
   );
 
   const saveTenant = async (data: Partial<Tenant>, ownerPassword: string) => {
-    if (!data.name) return;
+    setTenantError('');
+    const name = data.name?.trim() ?? '';
+    const ownerEmail = data.owner_email?.trim().toLowerCase() ?? '';
+    if (!name) {
+      setTenantError('Le nom de l’entreprise est requis.');
+      return;
+    }
+    if (!data.id && (!ownerEmail || ownerPassword.length < 6)) {
+      setTenantError('L’e-mail et un mot de passe de 6 caractères minimum sont requis pour créer le compte propriétaire.');
+      return;
+    }
+
+    const baseSlug = (data.slug?.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, '-')).replace(/^-|-$/g, '');
     const payload = {
-      name: data.name,
-      slug: (data.slug || data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')) + '-' + Math.random().toString(36).slice(2, 6),
-      owner_email: data.owner_email ?? '',
+      name,
+      slug: data.id ? baseSlug : `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`,
+      owner_email: ownerEmail,
       category_id: data.category_id || null,
       plan_id: data.plan_id || null,
       status: data.status ?? 'active',
     };
+
     if (data.id) {
-      await supabase.from('tenants').update(payload).eq('id', data.id);
-      // changing the owner e-mail: attach that account as owner
-      if (data.owner_email) {
-        await callTenantUsers({
+      const { error: updateError } = await supabase.from('tenants').update(payload).eq('id', data.id);
+      if (updateError) {
+        setTenantError(updateError.message);
+        return;
+      }
+      if (ownerEmail) {
+        const ownerResult = await callTenantUsers({
           action: 'add',
           tenant_id: data.id,
-          email: data.owner_email,
+          email: ownerEmail,
           password: ownerPassword || undefined,
+          full_name: name,
           role: 'owner',
         });
+        if (!ownerResult.ok) {
+          setTenantError(ownerResult.error ?? 'Le compte propriétaire n’a pas pu être créé.');
+          return;
+        }
       }
     } else {
       const { data: created, error: err } = await supabase.from('tenants').insert(payload).select('id').single();
       if (err || !created) {
-        setTenantError(err?.message ?? 'Erreur');
+        setTenantError(err?.message ?? 'L’entreprise n’a pas pu être créée.');
         return;
       }
-      // enable the modules configured for the category
       const cat = categories.find((c) => c.id === payload.category_id);
       if (cat?.config?.modules?.length) {
-        await supabase.from('tenant_modules').insert(
+        const { error: modulesError } = await supabase.from('tenant_modules').insert(
           cat.config.modules.map((k) => ({ tenant_id: created.id, module_key: k, enabled: true }))
         );
+        if (modulesError) {
+          setTenantError(modulesError.message);
+          setTenantModal({ ...data, id: created.id });
+          return;
+        }
       }
-      // create / attach the owner account and make it first member
-      if (data.owner_email) {
-        await callTenantUsers({
-          action: 'add',
-          tenant_id: created.id,
-          email: data.owner_email,
-          password: ownerPassword || undefined,
-          full_name: data.name,
-          role: 'owner',
-        });
+      const ownerResult = await callTenantUsers({
+        action: 'add',
+        tenant_id: created.id,
+        email: ownerEmail,
+        password: ownerPassword,
+        full_name: name,
+        role: 'owner',
+      });
+      if (!ownerResult.ok) {
+        setTenantError(ownerResult.error ?? 'Le compte propriétaire n’a pas pu être créé.');
+        setTenantModal({ ...data, id: created.id, owner_email: ownerEmail });
+        return;
       }
     }
     setTenantModal(null);
-    load();
+    await load();
   };
 
   const toggleTenantStatus = async (tn: Tenant) => {
@@ -380,7 +408,7 @@ export default function PlatformAdmin() {
                   <PageHeader
                     title={t('sa.tenants')}
                     actions={
-                      <Button onClick={() => setTenantModal({})}>
+                      <Button onClick={() => { setTenantError(''); setTenantModal({}); }}>
                         <Plus className="h-4 w-4" /> {t('sa.newTenant')}
                       </Button>
                     }
@@ -422,7 +450,7 @@ export default function PlatformAdmin() {
                                 <button onClick={() => navigate(`/ws/${tn.id}`)} className="rounded p-1.5 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950" title="Ouvrir">
                                   <LayoutGrid className="h-4 w-4" />
                                 </button>
-                                <button onClick={() => setTenantModal(tn)} className="rounded p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title={t('sa.edit')}>
+                                <button onClick={() => { setTenantError(''); setTenantModal(tn); }} className="rounded p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title={t('sa.edit')}>
                                   <Pencil className="h-4 w-4" />
                                 </button>
                                 <button onClick={() => toggleTenantStatus(tn)} className="rounded p-1.5 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950" title={tn.status === 'active' ? t('sa.suspend') : t('sa.activate')}>
@@ -628,11 +656,17 @@ export default function PlatformAdmin() {
             <Field label="E-mail propriétaire">
               <input name="owner_email" type="email" defaultValue={tenantModal.owner_email} className={inputClass} dir="ltr" />
             </Field>
-            {!tenantModal.id && (
-              <Field label="Mot de passe du propriétaire">
-                <input name="owner_password" type="password" minLength={6} className={inputClass} placeholder="6 caractères min. (optionnel)" dir="ltr" />
-              </Field>
-            )}
+            <Field label={tenantModal.id ? 'Mot de passe du propriétaire (si le compte reste à créer)' : 'Mot de passe du propriétaire'} required={!tenantModal.id}>
+              <input
+                name="owner_password"
+                type="password"
+                minLength={6}
+                required={!tenantModal.id}
+                className={inputClass}
+                placeholder={tenantModal.id ? 'Laisser vide si le compte existe déjà' : '6 caractères min.'}
+                dir="ltr"
+              />
+            </Field>
             <Field label={t('sa.sector')}>
               <select name="category_id" defaultValue={tenantModal.category_id} className={inputClass}>
                 <option value="">—</option>

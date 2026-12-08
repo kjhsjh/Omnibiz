@@ -13,7 +13,13 @@ interface ProfileRow {
   is_super_admin: boolean;
   created_at: string;
 }
-interface MembershipRow { tenant_id: string; user_id: string; status: string }
+interface RoleRow { key: string; name: string }
+interface MembershipRow {
+  tenant_id: string;
+  user_id: string;
+  status: string;
+  roles: RoleRow | RoleRow[] | null;
+}
 interface TenantRow { id: string; name: string }
 
 export default function UsersView() {
@@ -29,11 +35,14 @@ export default function UsersView() {
 
   const load = async () => {
     setLoading(true);
+    setError('');
     const [pr, ms, tn] = await Promise.all([
       supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(500),
-      supabase.from('tenant_users').select('tenant_id, user_id, status'),
+      supabase.from('tenant_users').select('tenant_id, user_id, status, roles(key, name)'),
       supabase.from('tenants').select('id, name'),
     ]);
+    const firstError = pr.error ?? ms.error ?? tn.error;
+    if (firstError) setError(firstError.message);
     setProfiles((pr.data as ProfileRow[]) ?? []);
     setMemberships((ms.data as MembershipRow[]) ?? []);
     setTenants((tn.data as TenantRow[]) ?? []);
@@ -97,20 +106,28 @@ export default function UsersView() {
             rowKey={(r) => (r as ProfileRow).id}
             renderRow={(r) => {
               const p = r as ProfileRow;
-              const myTenants = memberships
-                .filter((m) => m.user_id === p.id)
+              const userMemberships = memberships.filter((m) => m.user_id === p.id);
+              const myTenants = userMemberships
                 .map((m) => tenants.find((t) => t.id === m.tenant_id)?.name)
                 .filter(Boolean);
+              const myRoles = userMemberships
+                .map((m) => Array.isArray(m.roles) ? m.roles[0]?.name : m.roles?.name)
+                .filter((role): role is string => Boolean(role));
+              const roles = p.is_super_admin ? ['Super Admin', ...myRoles] : myRoles;
               return (
                 <>
                   <td className="px-4 py-3 font-medium text-slate-900 dark:text-white">{p.full_name || '—'}</td>
                   <td className="px-4 py-3 text-slate-500">{p.email}</td>
                   <td className="px-4 py-3 text-slate-500">{myTenants.length ? myTenants.join(', ') : '—'}</td>
                   <td className="px-4 py-3">
-                    {p.is_super_admin ? (
-                      <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-                        Super Admin
-                      </span>
+                    {roles.length ? (
+                      <div className="flex flex-wrap gap-1">
+                        {roles.filter((role, index) => roles.indexOf(role) === index).map((role) => (
+                          <span key={role} className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                            {role}
+                          </span>
+                        ))}
+                      </div>
                     ) : (
                       <span className="text-slate-400">—</span>
                     )}

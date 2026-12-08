@@ -22,21 +22,24 @@
 ## Decisions, constraints & rationale
 
 - Stack: Vite + React, Tailwind, React hooks, lucide-react icons, `@/` path alias (see `.bolt/prompt`).
-- Tenant isolation enforced at the database level via row-level security on all 29 tables.
+- Tenant isolation enforced at the database level via row-level security on all 29 tables (Supabase today).
 - Sectors determine available modules (per-sector module toggles); module catalogue managed by Super Admin.
 - Subscription plans: Free through Enterprise, with editable pricing and limits.
 - Demo data seeded for 5 businesses with 6 months of realistic orders, invoices, payments, expenses.
 - Full CRUD + search implemented for products, orders, invoices, payments, expenses, customers, suppliers, appointments, services, courses, students, teachers, exams, attendance, branches.
 - Super Admin dashboard: platform stats, business management (create/edit/suspend/delete/open), announcements.
 - **Owner creation flow (fixed)**: Super Admin designates an owner at business creation; server calls send the required public anon key; server errors surfaced in UI; owner password mandatory at creation.
-- **Repair flow for legacy businesses**: businesses created without owner accounts can be attached retroactively via the edit modal (owner email + password), then refresh "Utilisateurs"; "Ouvrir" then works.
-- Owner-only "Employés" tab: owner adds/removes members (roles: Directeur, Comptable, Responsable ventes, Employé, Enseignant, Client); not self/owner. Member ops run through a secure server function verifying caller is Super Admin or owner.
+- **Repair flow for legacy businesses**: retroactive owner attach via edit modal (owner email + password), then refresh "Utilisateurs".
+- Owner-only "Employés" tab: owner adds/removes members (roles: Directeur, Comptable, Responsable ventes, Employé, Enseignant, Client); member ops run through a secure server function verifying caller is Super Admin or owner.
 - Super Admin "Utilisateurs" tab: all platform accounts with search and admin password reset (Super-Admin-only server function). Self password change via "Mon compte".
+- **Migration decision resolved**: user chose MySQL with its own server for **intranet/offline use** (local network, no cloud dependency). No code changes made yet; existing Supabase connection preserved until migration starts.
+- Project not yet connected to a Git repo; user was advised to connect the repo in Bolt, then create a branch (suggested: `omnibiz-mysql-intranet`) for the MySQL migration work. Migration requires replacing Supabase DB, auth, RLS, and server functions with a local backend layer.
 
 ## Open questions & assumptions
 
-- **Supabase → MySQL migration (active)**: user requested migrating off Supabase. No code changed yet; scoped that Supabase is used for DB, auth, security (RLS), and server functions — migration requires a backend layer with equivalent auth and access rules. Awaiting user confirmation: "MySQL réel" (external server) vs "base locale" (local, serverless). Existing Supabase data kept intact during migration.
+- MySQL server details (host, credentials, existing database?) not yet provided — needed before wiring the local backend.
+- No code changed yet for the migration; plan to work on a dedicated GitHub branch once repo is connected.
 - Customer-facing QR ordering page for restaurants — proposed, next candidate.
 - Online payments for subscriptions — proposed, not yet built.
 - Custom per-business roles — possible follow-up.
-- Existing demo businesses lack owner accounts until repaired via the edit flow; verify owner creation works end-to-end after the fix.
+- Demo businesses lack owner accounts until repaired via the edit flow; verify owner creation works end-to-end after the fix.

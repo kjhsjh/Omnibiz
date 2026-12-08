@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api-client';
 import { Button, Modal, Field, inputClass } from '@/components/ui';
 import { Loader2 } from 'lucide-react';
 
@@ -21,7 +21,7 @@ export default function ChangePasswordModal({ open, onClose }: { open: boolean; 
       setBusy(false);
       return;
     }
-    const { error: err } = await supabase.auth.updateUser({ password });
+    const { error: err } = await apiClient.auth.updateUser({ password });
     setBusy(false);
     if (err) {
       setError(err.message);
@@ -38,10 +38,10 @@ export default function ChangePasswordModal({ open, onClose }: { open: boolean; 
     <Modal open={open} onClose={onClose} title="Mon compte — changer mon mot de passe">
       <form className="space-y-4" onSubmit={submit}>
         <Field label="Nouveau mot de passe" required>
-          <input name="password" type="password" required minLength={6} className={inputClass} placeholder="6 caractères min." dir="ltr" />
+          <input name="password" type="password" required minLength={8} className={inputClass} placeholder="8 caractères min." dir="ltr" />
         </Field>
         <Field label="Confirmer le mot de passe" required>
-          <input name="confirm" type="password" required minLength={6} className={inputClass} dir="ltr" />
+          <input name="confirm" type="password" required minLength={8} className={inputClass} dir="ltr" />
         </Field>
         {error && (
           <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>

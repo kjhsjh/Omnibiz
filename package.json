@@ -1,24 +1,38 @@
 {
-  "name": "vite-react-typescript-starter",
+  "name": "omnibiz",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "server:dev": "node --watch server/index.js",
+    "start": "node server/index.js",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json"
+    "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "db:migrate": "node server/scripts/migrate.js",
+    "supabase:import": "node server/scripts/import-supabase.js",
+    "admin:set-password": "node server/scripts/set-password.js",
+    "test": "node --test server/tests/*.test.js"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.57.4",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
     "lucide-react": "^0.446.0",
+    "mysql2": "^3.14.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.9.1",
+    "@supabase/supabase-js": "^2.120.0",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^5.1.1",

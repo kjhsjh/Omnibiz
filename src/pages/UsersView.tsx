@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api-client';
 import { callTenantUsers } from '@/lib/tenant-users';
 import {
   Card, Button, Modal, Field, inputClass, DataTable, PageHeader, SearchInput,
@@ -37,9 +37,9 @@ export default function UsersView() {
     setLoading(true);
     setError('');
     const [pr, ms, tn] = await Promise.all([
-      supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(500),
-      supabase.from('tenant_users').select('tenant_id, user_id, status, roles(key, name)'),
-      supabase.from('tenants').select('id, name'),
+      apiClient.from('profiles').select('*').order('created_at', { ascending: false }).limit(500),
+      apiClient.from('tenant_users').select('tenant_id, user_id, status, roles(key, name)'),
+      apiClient.from('tenants').select('id, name'),
     ]);
     const firstError = pr.error ?? ms.error ?? tn.error;
     if (firstError) setError(firstError.message);
@@ -158,7 +158,7 @@ export default function UsersView() {
               il pourra le modifier depuis son écran « Mon compte ».
             </p>
             <Field label="Nouveau mot de passe" required>
-              <input name="password" type="password" required minLength={6} className={inputClass} placeholder="6 caractères min." dir="ltr" />
+              <input name="password" type="password" required minLength={8} className={inputClass} placeholder="8 caractères min." dir="ltr" />
             </Field>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="secondary" onClick={() => setResetTarget(null)}>Annuler</Button>

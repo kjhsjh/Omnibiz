@@ -4,7 +4,7 @@ import {
   Moon, Sun, Languages, LogOut, Loader2, LayoutDashboard, Package,
   ClipboardList, Wallet, BarChart3, TrendingUp, AlertTriangle, UserPlus, KeyRound,
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { useT, formatMoney } from '@/lib/i18n-hooks';
 import { Card, StatCard, BarChart, Badge, statusTone } from '@/components/ui';
@@ -74,10 +74,10 @@ export default function WorkspacePage() {
     (async () => {
       setLoading(true);
       const [tnRes, catRes, modRes, tmRes] = await Promise.all([
-        supabase.from('tenants').select('*').eq('id', resolvedId).maybeSingle(),
-        supabase.from('tenants').select('business_categories(id, name, config)').eq('id', resolvedId).maybeSingle(),
-        supabase.from('platform_modules').select('key, name'),
-        supabase.from('tenant_modules').select('module_key, enabled').eq('tenant_id', resolvedId),
+        apiClient.from('tenants').select('*').eq('id', resolvedId).maybeSingle(),
+        apiClient.from('tenants').select('business_categories(id, name, config)').eq('id', resolvedId).maybeSingle(),
+        apiClient.from('platform_modules').select('key, name'),
+        apiClient.from('tenant_modules').select('module_key, enabled').eq('tenant_id', resolvedId),
       ]);
       const tn = tnRes.data as (Tenant & { owner_id?: string }) | null;
       setTenant(tn);
@@ -98,14 +98,14 @@ export default function WorkspacePage() {
     if (!resolvedId || active !== 'dashboard' || !canViewDashboard) return;
     (async () => {
       const [inv, exp, ord, cus, prod] = await Promise.all([
-        supabase.from('invoices').select('amount, created_at').eq('tenant_id', resolvedId),
-        supabase.from('expenses').select('amount').eq('tenant_id', resolvedId),
-        supabase.from('orders').select('id, total, created_at, status, reference').eq('tenant_id', resolvedId).order('created_at', { ascending: false }).limit(8),
-        supabase.from('customers').select('id', { count: 'exact', head: true }).eq('tenant_id', resolvedId),
-        supabase.from('products').select('id, name, stock, low_stock_threshold').eq('tenant_id', resolvedId),
+        apiClient.from('invoices').select('amount, created_at').eq('tenant_id', resolvedId),
+        apiClient.from('expenses').select('amount').eq('tenant_id', resolvedId),
+        apiClient.from('orders').select('id, total, created_at, status, reference').eq('tenant_id', resolvedId).order('created_at', { ascending: false }).limit(8),
+        apiClient.from('customers').select('id', { count: 'exact', head: true }).eq('tenant_id', resolvedId),
+        apiClient.from('products').select('id, name, stock, low_stock_threshold').eq('tenant_id', resolvedId),
       ]);
-      const invoices = inv.data ?? [];
-      const expenseList = exp.data ?? [];
+      const invoices = (inv.data ?? []) as Array<{ amount: number | string; created_at: string }>;
+      const expenseList = (exp.data ?? []) as Array<{ amount: number | string }>;
       const revenue = invoices.reduce((s, i) => s + Number(i.amount), 0);
       const expenseTotal = expenseList.reduce((s, e) => s + Number(e.amount), 0);
 
@@ -123,7 +123,7 @@ export default function WorkspacePage() {
         monthly.push({ label, value });
       }
 
-      const products = prod.data ?? [];
+      const products = (prod.data ?? []) as Array<{ stock: number; low_stock_threshold: number }>;
       setStats({
         revenue,
         expenses: expenseTotal,

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { supabase } from './supabase';
+import { apiClient } from './api-client';
 
 export type Locale = 'fr' | 'ar' | 'en';
 
@@ -59,23 +59,27 @@ async function loadState(): Promise<{
   profile: Profile | null;
   memberships: TenantMembership[];
 }> {
-  const { data: sessionData } = await supabase.auth.getSession();
+  const { data: sessionData } = await apiClient.auth.getSession();
   const uid = sessionData.session?.user.id;
   if (!uid) return { profile: null, memberships: [] };
 
-  const { data: profile } = await supabase
+  const { data: profile } = await apiClient
     .from('profiles')
     .select('id, full_name, email, locale, is_super_admin')
     .eq('id', uid)
     .maybeSingle();
 
-  const { data: tus } = await supabase
+  const { data: tus } = await apiClient
     .from('tenant_users')
     .select('tenant_id, role_id, roles(key, name, permissions)')
     .eq('user_id', uid)
     .eq('status', 'active');
 
-  const memberships: TenantMembership[] = (tus ?? []).map((tu) => {
+  const membershipRows = (tus ?? []) as Array<{
+    tenant_id: string;
+    roles?: { key?: string; name?: string; permissions?: unknown[] } | Array<{ key?: string; name?: string; permissions?: unknown[] }> | null;
+  }>;
+  const memberships: TenantMembership[] = membershipRows.map((tu) => {
     const role = Array.isArray(tu.roles) ? tu.roles[0] : tu.roles;
     return {
       tenant_id: tu.tenant_id,
@@ -112,7 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     })();
 
-    const { data } = supabase.auth.onAuthStateChange(() => {
+    const { data } = apiClient.auth.onAuthStateChange(() => {
       void refresh();
     });
     return () => data.subscription.unsubscribe();
@@ -121,12 +125,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const setLocale = (l: Locale) => {
     setLocaleState(l);
     if (userId) {
-      supabase.from('profiles').update({ locale: l }).eq('id', userId).then(() => {});
+      apiClient.from('profiles').update({ locale: l }).eq('id', userId).then(() => {});
     }
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    await apiClient.auth.signOut();
     setProfile(null);
     setMemberships([]);
     setUserId(null);

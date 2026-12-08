@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Globe2, Plus, Loader2 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { Button, Modal, Field, inputClass } from '@/components/ui';
 
@@ -21,7 +21,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!modal) return;
-    supabase.from('business_categories').select('id, name, config').order('name').then(({ data }) => {
+    apiClient.from('business_categories').select('id, name, config').order('name').then(({ data }) => {
       setCategories((data ?? []) as CategoryOption[]);
     });
   }, [modal]);
@@ -39,7 +39,7 @@ export default function Home() {
       return;
     }
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Math.random().toString(36).slice(2, 6);
-    const { data: tenant, error: err } = await supabase
+    const { data: tenant, error: err } = await apiClient
       .from('tenants')
       .insert({
         name,
@@ -59,22 +59,22 @@ export default function Home() {
     // enable the modules configured for this category
     const cat = categories.find((c) => c.id === categoryId);
     if (cat?.config?.modules?.length) {
-      const { error: modulesError } = await supabase.from('tenant_modules').insert(
+      const { error: modulesError } = await apiClient.from('tenant_modules').insert(
         cat.config.modules.map((k) => ({ tenant_id: tenant.id, module_key: k, enabled: true }))
       );
       if (modulesError) {
-        await supabase.from('tenants').delete().eq('id', tenant.id);
+        await apiClient.from('tenants').delete().eq('id', tenant.id);
         setError(modulesError.message);
         setBusy(false);
         return;
       }
     }
     // creator becomes the first member (owner role)
-    const { error: membershipError } = await supabase
+    const { error: membershipError } = await apiClient
       .from('tenant_users')
       .insert({ tenant_id: tenant.id, user_id: profile?.id, status: 'active' });
     if (membershipError) {
-      await supabase.from('tenants').delete().eq('id', tenant.id);
+      await apiClient.from('tenants').delete().eq('id', tenant.id);
       setError(membershipError.message);
       setBusy(false);
       return;

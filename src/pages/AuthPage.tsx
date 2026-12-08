@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Building2, Globe2, ShieldCheck, Loader2 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { apiClient } from '../lib/api-client';
 import { Button, inputClass } from '../components/ui';
 import { useT } from '../lib/i18n-hooks';
 import { useAuth } from '../lib/auth';
@@ -24,7 +24,7 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
     setBusy(true);
     try {
       if (mode === 'signup') {
-        const { data, error: err } = await supabase.auth.signUp({
+        const { data, error: err } = await apiClient.auth.signUp({
           email,
           password,
           options: { data: { full_name: fullName, locale: 'fr' } },
@@ -39,7 +39,7 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
         }
         const user = data.user;
         if (!user) throw new Error('Le compte a été créé, mais la session utilisateur est introuvable.');
-        const { error: profileError } = await supabase.from('profiles').upsert({
+        const { error: profileError } = await apiClient.from('profiles').upsert({
           id: user.id,
           email,
           full_name: fullName,
@@ -47,20 +47,20 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
         });
         if (profileError) throw profileError;
       } else {
-        const { data: signInData, error: err } = await supabase.auth.signInWithPassword({ email, password });
+        const { data: signInData, error: err } = await apiClient.auth.signInWithPassword({ email, password });
         if (err) {
           setError(err.message);
           return;
         }
         if (signInData.user) {
-          const { data: existingProfile, error: lookupError } = await supabase
+          const { data: existingProfile, error: lookupError } = await apiClient
             .from('profiles')
             .select('id')
             .eq('id', signInData.user.id)
             .maybeSingle();
           if (lookupError) throw lookupError;
           if (!existingProfile) {
-            const { error: profileError } = await supabase.from('profiles').upsert({
+            const { error: profileError } = await apiClient.from('profiles').upsert({
               id: signInData.user.id,
               email: signInData.user.email ?? email,
               full_name: String(signInData.user.user_metadata?.full_name ?? ''),
@@ -70,7 +70,7 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
           }
         }
       }
-      const { error: bootstrapError } = await supabase.rpc('bootstrap_super_admin');
+      const { error: bootstrapError } = await apiClient.rpc('bootstrap_super_admin');
       if (bootstrapError) throw bootstrapError;
       await refresh();
       navigate('/');
@@ -164,7 +164,7 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                minLength={6}
+                minLength={8}
                 className={inputClass}
                 placeholder="••••••••"
                 dir="ltr"

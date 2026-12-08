@@ -5,7 +5,7 @@ import {
   Moon, Sun, Languages, LayoutGrid, Layers, CreditCard, Megaphone, LogOut,
   Power, KeyRound,
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { callTenantUsers } from '@/lib/tenant-users';
 import { useT, formatMoney } from '@/lib/i18n-hooks';
@@ -67,12 +67,12 @@ export default function PlatformAdmin() {
   const load = async () => {
     setLoading(true);
     const [tn, ct, pl, md, an, cnt] = await Promise.all([
-      supabase.from('tenants').select('*').order('created_at', { ascending: false }),
-      supabase.from('business_categories').select('*').order('name'),
-      supabase.from('subscription_plans').select('*').order('sort_order'),
-      supabase.from('platform_modules').select('*').order('name'),
-      supabase.from('announcements').select('*').order('created_at', { ascending: false }),
-      supabase.from('profiles').select('id', { count: 'exact', head: true }),
+      apiClient.from('tenants').select('*').order('created_at', { ascending: false }),
+      apiClient.from('business_categories').select('*').order('name'),
+      apiClient.from('subscription_plans').select('*').order('sort_order'),
+      apiClient.from('platform_modules').select('*').order('name'),
+      apiClient.from('announcements').select('*').order('created_at', { ascending: false }),
+      apiClient.from('profiles').select('id', { count: 'exact', head: true }),
     ]);
     setTenants(tn.data ?? []);
     setCategories(ct.data ?? []);
@@ -128,7 +128,7 @@ export default function PlatformAdmin() {
       return;
     }
     if (!data.id && (!ownerEmail || ownerPassword.length < 6)) {
-      setTenantError('L’e-mail et un mot de passe de 6 caractères minimum sont requis pour créer le compte propriétaire.');
+      setTenantError('L’e-mail et un mot de passe de 8 caractères minimum sont requis pour créer le compte propriétaire.');
       return;
     }
 
@@ -143,7 +143,7 @@ export default function PlatformAdmin() {
     };
 
     if (data.id) {
-      const { error: updateError } = await supabase.from('tenants').update(payload).eq('id', data.id);
+      const { error: updateError } = await apiClient.from('tenants').update(payload).eq('id', data.id);
       if (updateError) {
         setTenantError(updateError.message);
         return;
@@ -163,14 +163,14 @@ export default function PlatformAdmin() {
         }
       }
     } else {
-      const { data: created, error: err } = await supabase.from('tenants').insert(payload).select('id').single();
+      const { data: created, error: err } = await apiClient.from('tenants').insert(payload).select('id').single();
       if (err || !created) {
         setTenantError(err?.message ?? 'L’entreprise n’a pas pu être créée.');
         return;
       }
       const cat = categories.find((c) => c.id === payload.category_id);
       if (cat?.config?.modules?.length) {
-        const { error: modulesError } = await supabase.from('tenant_modules').insert(
+        const { error: modulesError } = await apiClient.from('tenant_modules').insert(
           cat.config.modules.map((k) => ({ tenant_id: created.id, module_key: k, enabled: true }))
         );
         if (modulesError) {
@@ -198,15 +198,15 @@ export default function PlatformAdmin() {
   };
 
   const toggleTenantStatus = async (tn: Tenant) => {
-    await supabase.from('tenants').update({ status: tn.status === 'active' ? 'suspended' : 'active' }).eq('id', tn.id);
+    await apiClient.from('tenants').update({ status: tn.status === 'active' ? 'suspended' : 'active' }).eq('id', tn.id);
     load();
   };
 
   const saveCategory = async (data: Partial<Category>) => {
     if (!data.name || !data.key) return;
     const payload = { name: data.name, key: data.key, description: data.description ?? '', icon: data.icon || 'Store', config: data.config ?? { modules: [] } };
-    if (data.id) await supabase.from('business_categories').update(payload).eq('id', data.id);
-    else await supabase.from('business_categories').insert(payload);
+    if (data.id) await apiClient.from('business_categories').update(payload).eq('id', data.id);
+    else await apiClient.from('business_categories').insert(payload);
     setCategoryModal(null);
     load();
   };
@@ -222,15 +222,15 @@ export default function PlatformAdmin() {
       max_branches: Number(data.max_branches) || 1,
       is_active: data.is_active ?? true,
     };
-    if (data.id) await supabase.from('subscription_plans').update(payload).eq('id', data.id);
-    else await supabase.from('subscription_plans').insert(payload);
+    if (data.id) await apiClient.from('subscription_plans').update(payload).eq('id', data.id);
+    else await apiClient.from('subscription_plans').insert(payload);
     setPlanModal(null);
     load();
   };
 
   const saveAnnouncement = async (data: Partial<Announcement>) => {
     if (!data.title) return;
-    await supabase.from('announcements').insert({ title: data.title, body: data.body ?? '', level: data.level ?? 'info' });
+    await apiClient.from('announcements').insert({ title: data.title, body: data.body ?? '', level: data.level ?? 'info' });
     setAnnounceModal(null);
     load();
   };
@@ -238,7 +238,7 @@ export default function PlatformAdmin() {
   const doDelete = async () => {
     if (!confirmDel) return;
     const table = { tenant: 'tenants', category: 'business_categories', plan: 'subscription_plans', announcement: 'announcements' }[confirmDel.kind];
-    if (table) await supabase.from(table).delete().eq('id', confirmDel.id);
+    if (table) await apiClient.from(table).delete().eq('id', confirmDel.id);
     setConfirmDel(null);
     load();
   };
@@ -246,12 +246,12 @@ export default function PlatformAdmin() {
   const toggleCategoryModule = async (cat: Category, moduleKey: string) => {
     const mods = cat.config?.modules ?? [];
     const next = mods.includes(moduleKey) ? mods.filter((m) => m !== moduleKey) : [...mods, moduleKey];
-    await supabase.from('business_categories').update({ config: { ...cat.config, modules: next } }).eq('id', cat.id);
+    await apiClient.from('business_categories').update({ config: { ...cat.config, modules: next } }).eq('id', cat.id);
     load();
   };
 
   const toggleModule = async (m: ModuleRow) => {
-    await supabase.from('platform_modules').update({ is_core: !m.is_core }).eq('id', m.id);
+    await apiClient.from('platform_modules').update({ is_core: !m.is_core }).eq('id', m.id);
     load();
   };
 
@@ -660,10 +660,10 @@ export default function PlatformAdmin() {
               <input
                 name="owner_password"
                 type="password"
-                minLength={6}
+                minLength={8}
                 required={!tenantModal.id}
                 className={inputClass}
-                placeholder={tenantModal.id ? 'Laisser vide si le compte existe déjà' : '6 caractères min.'}
+                placeholder={tenantModal.id ? 'Laisser vide si le compte existe déjà' : '8 caractères min.'}
                 dir="ltr"
               />
             </Field>

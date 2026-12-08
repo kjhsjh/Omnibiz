@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api-client';
 import { Pencil, Trash2, Plus, Loader2, Printer } from 'lucide-react';
 import {
   Card, Button, Modal, Field, inputClass, DataTable, PageHeader, SearchInput, Badge, statusTone,
@@ -16,7 +16,7 @@ function useRefOptions(res: ResourceDef, reloadToken: number, tenantId: string) 
   const load = useCallback(async () => {
     const next: Record<string, { value: string; label: string }[]> = {};
     for (const f of refFields) {
-      const { data } = await supabase
+      const { data } = await apiClient
         .from(f.refTable!)
         .select(`id, ${f.refLabel}`)
         .eq('tenant_id', tenantId)
@@ -63,7 +63,7 @@ export default function ResourceView({
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    const { data, error: err } = await supabase
+    const { data, error: err } = await apiClient
       .from(resource.table)
       .select('*')
       .eq('tenant_id', tenantId)
@@ -88,8 +88,8 @@ export default function ResourceView({
       else payload[f.name] = String(raw ?? '');
     }
     const { error: err } = editing?.id
-      ? await supabase.from(resource.table).update(payload).eq('id', editing.id as string)
-      : await supabase.from(resource.table).insert(payload);
+      ? await apiClient.from(resource.table).update(payload).eq('id', editing.id as string)
+      : await apiClient.from(resource.table).insert(payload);
     setSaving(false);
     if (err) setError(err.message);
     setEditing(null);
@@ -97,7 +97,7 @@ export default function ResourceView({
   };
 
   const remove = async (id: string) => {
-    const { error: err } = await supabase.from(resource.table).delete().eq('id', id);
+    const { error: err } = await apiClient.from(resource.table).delete().eq('id', id);
     if (err) setError(err.message);
     load();
   };
@@ -114,17 +114,17 @@ export default function ResourceView({
     })[char] ?? char);
     const customerId = String(row.customer_id ?? '');
     const [tenantRes, customerRes, paymentsRes] = await Promise.all([
-      supabase.from('tenants').select('name, owner_email').eq('id', tenantId).maybeSingle(),
+      apiClient.from('tenants').select('name, owner_email').eq('id', tenantId).maybeSingle(),
       customerId
-        ? supabase.from('customers').select('name, email, phone').eq('tenant_id', tenantId).eq('id', customerId).maybeSingle()
+        ? apiClient.from('customers').select('name, email, phone').eq('tenant_id', tenantId).eq('id', customerId).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
-      supabase.from('payments').select('amount, method, created_at').eq('tenant_id', tenantId).eq('invoice_id', String(row.id)).order('created_at'),
+      apiClient.from('payments').select('amount, method, created_at').eq('tenant_id', tenantId).eq('invoice_id', String(row.id)).order('created_at'),
     ]);
     const formatAmount = (value: unknown) => new Intl.NumberFormat('fr-FR', {
       style: 'currency', currency: 'EUR', minimumFractionDigits: 2,
     }).format(Number(value ?? 0));
     const issuedAt = row.created_at ? new Date(String(row.created_at)).toLocaleString('fr-FR') : '—';
-    const paymentRows = (paymentsRes.data ?? []).map((payment) =>
+    const paymentRows = ((paymentsRes.data ?? []) as Array<{ method?: string; created_at?: string; amount?: number | string }>).map((payment) =>
       `<p class="line"><span>${esc(payment.method)}${payment.created_at ? ` · ${esc(new Date(payment.created_at).toLocaleDateString('fr-FR'))}` : ''}</span><span>${formatAmount(payment.amount)}</span></p>`
     ).join('');
     const customer = customerRes.data;

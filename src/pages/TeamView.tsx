@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import { apiClient } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { callTenantUsers } from '@/lib/tenant-users';
 import {
@@ -38,11 +38,11 @@ export default function TeamView({ tenantId }: { tenantId: string }) {
   const load = useCallback(async () => {
     setLoading(true);
     const [membersRes, tenantRes] = await Promise.all([
-      supabase
+      apiClient
         .from('tenant_users')
         .select('id, user_id, status, profiles(full_name, email), roles(name)')
         .eq('tenant_id', tenantId),
-      supabase.from('tenants').select('owner_id').eq('id', tenantId).maybeSingle(),
+      apiClient.from('tenants').select('owner_id').eq('id', tenantId).maybeSingle(),
     ]);
     setMembers((membersRes.data as unknown as MemberRow[]) ?? []);
     setOwnerId((tenantRes.data as TenantInfo | null)?.owner_id ?? null);
@@ -167,7 +167,7 @@ export default function TeamView({ tenantId }: { tenantId: string }) {
             </select>
           </Field>
           <Field label="Mot de passe initial" required>
-            <input name="password" type="password" required minLength={6} className={inputClass} placeholder="6 caractères min." dir="ltr" />
+            <input name="password" type="password" required minLength={8} className={inputClass} placeholder="8 caractères min." dir="ltr" />
           </Field>
           <p className="text-xs text-slate-400">
             Si cette personne a déjà un compte avec cet e-mail, elle est simplement ajoutée à votre espace.

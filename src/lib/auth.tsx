@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
 
 export type Locale = 'fr' | 'ar' | 'en';
@@ -15,12 +15,7 @@ export interface TenantMembership {
   tenant_id: string;
   role_key: string;
   role_name: string;
-}
-
-export type Session = Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session'];
-
-interface AuthState {
-  session: Session | null;
+  permissions: string[];
 }
 
 interface AuthContextValue {
@@ -76,7 +71,7 @@ async function loadState(): Promise<{
 
   const { data: tus } = await supabase
     .from('tenant_users')
-    .select('tenant_id, role_id, roles(key, name)')
+    .select('tenant_id, role_id, roles(key, name, permissions)')
     .eq('user_id', uid)
     .eq('status', 'active');
 
@@ -85,7 +80,10 @@ async function loadState(): Promise<{
     return {
       tenant_id: tu.tenant_id,
       role_key: role?.key ?? 'employee',
-      role_name: role?.name ?? ROLE_NAME[tu.role_id ?? ''] ?? 'Membre',
+      role_name: role?.name ?? ROLE_NAME[role?.key ?? ''] ?? 'Membre',
+      permissions: Array.isArray(role?.permissions)
+        ? role.permissions.filter((permission): permission is string => typeof permission === 'string')
+        : [],
     };
   });
 
@@ -93,41 +91,32 @@ async function loadState(): Promise<{
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AuthState>({ session: null });
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [memberships, setMemberships] = useState<TenantMembership[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [locale, setLocaleState] = useState<Locale>('fr');
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     const { profile: p, memberships: m } = await loadState();
     setProfile(p);
     setMemberships(m);
     setUserId(p?.id ?? null);
     if (p?.locale) setLocaleState(p.locale as Locale);
-  };
+    else setLocaleState('fr');
+  }, []);
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       await refresh();
       setLoading(false);
     })();
 
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      setState({ session });
-      if (event === 'SIGNED_OUT') {
-        setProfile(null);
-        setMemberships([]);
-        setUserId(null);
-      }
-      (async () => {
-        await refresh();
-      })();
+    const { data } = supabase.auth.onAuthStateChange(() => {
+      void refresh();
     });
     return () => data.subscription.unsubscribe();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refresh]);
 
   const setLocale = (l: Locale) => {
     setLocaleState(l);

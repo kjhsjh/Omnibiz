@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Globe2, Building2, Users, DollarSign, TrendingUp, Plus, Pencil, Trash2,
   Moon, Sun, Languages, LayoutGrid, Layers, CreditCard, Megaphone, LogOut,
-  Power, Search, KeyRound,
+  Power, KeyRound,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
@@ -13,7 +13,7 @@ import UsersView from './UsersView';
 import ChangePasswordModal from './ChangePasswordModal';
 import {
   Card, StatCard, Button, Badge, Modal, Field, inputClass, DataTable,
-  PageHeader, statusTone, BarChart, ConfirmDelete, SearchInput,
+  PageHeader, statusTone, BarChart, SearchInput,
 } from '@/components/ui';
 
 interface Tenant {

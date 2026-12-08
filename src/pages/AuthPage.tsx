@@ -4,42 +4,78 @@ import { Building2, Globe2, ShieldCheck, Loader2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Button, inputClass } from '../components/ui';
 import { useT } from '../lib/i18n-hooks';
+import { useAuth } from '../lib/auth';
 
 export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const t = useT();
+  const { refresh } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    setNotice('');
     setBusy(true);
     try {
       if (mode === 'signup') {
-        const { data, error: err } = await supabase.auth.signUp({ email, password });
+        const { data, error: err } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { data: { full_name: fullName, locale: 'fr' } },
+        });
         if (err) {
           setError(err.message.includes('already') ? t('auth.errorEmailTaken') : err.message);
           return;
         }
-        if (data.user) {
-          await supabase
-            .from('profiles')
-            .upsert({ id: data.user.id, email, full_name: fullName, locale: 'fr', is_super_admin: false });
-          // first account on the platform becomes the Super Admin
-          await supabase.rpc('bootstrap_super_admin');
+        if (!data.session) {
+          setNotice('Compte créé. Vérifiez votre e-mail pour confirmer votre adresse, puis connectez-vous.');
+          return;
         }
+        const user = data.user;
+        if (!user) throw new Error('Le compte a été créé, mais la session utilisateur est introuvable.');
+        const { error: profileError } = await supabase.from('profiles').upsert({
+          id: user.id,
+          email,
+          full_name: fullName,
+          locale: 'fr',
+        });
+        if (profileError) throw profileError;
       } else {
-        const { error: err } = await supabase.auth.signInWithPassword({ email, password });
+        const { data: signInData, error: err } = await supabase.auth.signInWithPassword({ email, password });
         if (err) {
           setError(err.message);
           return;
         }
+        if (signInData.user) {
+          const { data: existingProfile, error: lookupError } = await supabase
+            .from('profiles')
+            .select('id')
+            .eq('id', signInData.user.id)
+            .maybeSingle();
+          if (lookupError) throw lookupError;
+          if (!existingProfile) {
+            const { error: profileError } = await supabase.from('profiles').upsert({
+              id: signInData.user.id,
+              email: signInData.user.email ?? email,
+              full_name: String(signInData.user.user_metadata?.full_name ?? ''),
+              locale: 'fr',
+            });
+            if (profileError) throw profileError;
+          }
+        }
       }
+      const { error: bootstrapError } = await supabase.rpc('bootstrap_super_admin');
+      if (bootstrapError) throw bootstrapError;
+      await refresh();
       navigate('/');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Une erreur inattendue est survenue.');
     } finally {
       setBusy(false);
     }
@@ -138,6 +174,11 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             {error && (
               <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
                 {error}
+              </p>
+            )}
+            {notice && (
+              <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                {notice}
               </p>
             )}
 

@@ -38,41 +38,16 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const action: string = body.action ?? 'add';
-    const tenantId: string | undefined = body.tenant_id;
-    if (!tenantId) {
-      return new Response(JSON.stringify({ error: 'tenant_id requis' }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
 
-    // server-side authorization: caller must be super admin or owner of this tenant
+    // Determine platform-admin authority before requiring a tenant. Password resets
+    // are a platform-level action and do not belong to any one workspace.
     const { data: profile } = await admin
       .from('profiles')
       .select('is_super_admin')
       .eq('id', callerId)
       .maybeSingle();
-    const { data: tenant } = await admin
-      .from('tenants')
-      .select('owner_id')
-      .eq('id', tenantId)
-      .maybeSingle();
-    if (!tenant) {
-      return new Response(JSON.stringify({ error: 'Espace introuvable' }), {
-        status: 404,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
     const isSuperAdmin = profile?.is_super_admin === true;
-    const isOwner = tenant.owner_id === callerId;
-    if (!isSuperAdmin && !isOwner) {
-      return new Response(JSON.stringify({ error: 'Seul le propriétaire peut gérer les membres' }), {
-        status: 403,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
 
-    // ---------------------------------------------------------------- reset password (super admin only)
     if (action === 'reset_password') {
       if (!isSuperAdmin) {
         return new Response(JSON.stringify({ error: 'Réservé au Super Admin' }), {
@@ -96,6 +71,34 @@ Deno.serve(async (req: Request) => {
         });
       }
       return new Response(JSON.stringify({ ok: true }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const tenantId: string | undefined = body.tenant_id;
+    if (!tenantId) {
+      return new Response(JSON.stringify({ error: 'tenant_id requis' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Member management is restricted to the owner or platform admin.
+    const { data: tenant } = await admin
+      .from('tenants')
+      .select('owner_id')
+      .eq('id', tenantId)
+      .maybeSingle();
+    if (!tenant) {
+      return new Response(JSON.stringify({ error: 'Espace introuvable' }), {
+        status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    const isOwner = tenant.owner_id === callerId;
+    if (!isSuperAdmin && !isOwner) {
+      return new Response(JSON.stringify({ error: 'Seul le propriétaire peut gérer les membres' }), {
+        status: 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
@@ -126,6 +129,13 @@ Deno.serve(async (req: Request) => {
     const password: string | undefined = body.password ? String(body.password) : undefined;
     const fullName = String(body.full_name ?? '').trim();
     const roleKey = String(body.role ?? 'employee');
+    const tenantRoles = new Set(['owner', 'manager', 'accountant', 'sales', 'employee', 'teacher', 'student', 'customer']);
+    if (!tenantRoles.has(roleKey) || (roleKey === 'owner' && !isSuperAdmin)) {
+      return new Response(JSON.stringify({ error: 'Rôle non autorisé pour cette opération' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
 
     if (!email) {
       return new Response(JSON.stringify({ error: 'E-mail requis' }), {

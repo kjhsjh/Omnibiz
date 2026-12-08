@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  Globe2, Moon, Sun, Languages, LogOut, Loader2, LayoutDashboard, Package, Boxes,
-  ClipboardList, CreditCard, Wallet, Users, CalendarDays, Sparkles, BookOpen,
-  GraduationCap, Presentation, ClipboardCheck, UserCheck, Building2, UserCog,
-  BarChart3, ShoppingCart, TrendingUp, AlertTriangle, FileText, UserPlus, KeyRound,
+  Moon, Sun, Languages, LogOut, Loader2, LayoutDashboard, Package,
+  ClipboardList, Wallet, BarChart3, TrendingUp, AlertTriangle, UserPlus, KeyRound,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { useT, formatMoney } from '@/lib/i18n-hooks';
 import { Card, StatCard, BarChart, Badge, statusTone } from '@/components/ui';
-import { MODULE_ICONS, RESOURCES } from '@/lib/resources';
+import { INVENTORY_FIELDS, MODULE_ICONS, RESOURCES, type ResourceDef } from '@/lib/resources';
 import ResourceView from './ResourceView';
 import TeamView from './TeamView';
 import ChangePasswordModal from './ChangePasswordModal';
@@ -28,14 +26,30 @@ interface ModuleRow { key: string; name: string }
 type Row = Record<string, unknown>;
 
 const ICONS: Record<string, typeof Package> = { ...MODULE_ICONS, TrendingUp };
+const MODULE_PERMISSION: Record<string, string> = { inventory: 'products', pos: 'orders' };
+const INVENTORY_RESOURCE: ResourceDef = {
+  key: 'inventory',
+  table: 'products',
+  titleKey: 'Stock',
+  order: 'name',
+  fields: INVENTORY_FIELDS,
+};
+
+function hasPermission(permissions: string[], module: string, action: string) {
+  const permission = `${module}.${action}`;
+  return permissions.includes('*') || permissions.includes(permission)
+    || permissions.includes(`${module}.*`) || permissions.includes(`*.${action}`);
+}
 
 export default function WorkspacePage() {
   const { tenantId: paramId } = useParams();
-  const { memberships, userId, locale, setLocale, signOut } = useAuth();
+  const { memberships, userId, locale, setLocale, signOut, isSuperAdmin } = useAuth();
   const navigate = useNavigate();
   const t = useT();
 
   const resolvedId = paramId ?? memberships[0]?.tenant_id;
+  const currentMembership = memberships.find((membership) => membership.tenant_id === resolvedId);
+  const permissions = useMemo(() => currentMembership?.permissions ?? [], [currentMembership]);
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
   const [modules, setModules] = useState<ModuleRow[]>([]);
@@ -45,6 +59,7 @@ export default function WorkspacePage() {
   const [loading, setLoading] = useState(true);
   const [isOwner, setIsOwner] = useState(false);
   const [pwdModal, setPwdModal] = useState(false);
+  const canViewDashboard = isOwner || isSuperAdmin || hasPermission(permissions, 'dashboard', 'view');
 
   // dashboard data
   const [stats, setStats] = useState<{ revenue: number; expenses: number; orders: number; customers: number; products: number; lowStock: number; monthly: { label: string; value: number }[]; recent: Row[] } | null>(null);
@@ -80,7 +95,7 @@ export default function WorkspacePage() {
 
   // dashboard stats
   useEffect(() => {
-    if (!resolvedId || active !== 'dashboard') return;
+    if (!resolvedId || active !== 'dashboard' || !canViewDashboard) return;
     (async () => {
       const [inv, exp, ord, cus, prod] = await Promise.all([
         supabase.from('invoices').select('amount, created_at').eq('tenant_id', resolvedId),
@@ -120,23 +135,31 @@ export default function WorkspacePage() {
         recent: (ord.data as Row[]) ?? [],
       });
     })();
-  }, [resolvedId, active, locale]);
+  }, [resolvedId, active, locale, canViewDashboard]);
 
   const nav = useMemo(() => {
     const items: { key: string; label: string; icon: typeof Package }[] = [
-      { key: 'dashboard', label: t('ws.dashboard'), icon: LayoutDashboard },
+      ...(isOwner || isSuperAdmin || hasPermission(permissions, 'dashboard', 'view')
+        ? [{ key: 'dashboard', label: t('ws.dashboard'), icon: LayoutDashboard }]
+        : []),
     ];
     enabledKeys
-      .filter((k) => k !== 'dashboard' && k !== 'settings' && (k !== 'employees' || isOwner))
+      .filter((k) => k !== 'dashboard' && k !== 'settings' && k !== 'employees'
+        && (isOwner || isSuperAdmin || hasPermission(permissions, MODULE_PERMISSION[k] ?? k, 'view')))
       .forEach((k) => {
         const mod = modules.find((m) => m.key === k);
         if (mod) items.push({ key: k, label: mod.name, icon: ICONS[k] ?? Package });
       });
-    if (isOwner) {
+    if (isOwner || isSuperAdmin) {
       items.push({ key: 'employees', label: 'Employés', icon: UserPlus });
     }
     return items;
-  }, [enabledKeys, modules, t, isOwner]);
+  }, [enabledKeys, modules, t, isOwner, isSuperAdmin, permissions]);
+  const activeResource = active === 'inventory' ? INVENTORY_RESOURCE : RESOURCES[active];
+
+  useEffect(() => {
+    if (nav.length > 0 && !nav.some((item) => item.key === active)) setActive(nav[0].key);
+  }, [nav, active]);
 
   if (loading) {
     return (
@@ -149,6 +172,15 @@ export default function WorkspacePage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-100 dark:bg-slate-950">
         <p className="text-slate-500">Espace introuvable.</p>
+      </div>
+    );
+  }
+  if (tenant.status !== 'active' && !isSuperAdmin) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4 dark:bg-slate-950">
+        <p role="status" className="max-w-md rounded-xl border border-amber-200 bg-amber-50 p-5 text-center text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          Cet espace est suspendu ou en attente d’activation. Contactez l’administrateur de la plateforme.
+        </p>
       </div>
     );
   }
@@ -241,7 +273,7 @@ export default function WorkspacePage() {
             ))}
           </div>
 
-          {active === 'dashboard' && stats && (
+          {active === 'dashboard' && canViewDashboard && stats && (
             <>
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <StatCard label={t('ws.revenue')} value={formatMoney(stats.revenue, locale)} icon={<TrendingUp className="h-5 w-5" />} accent="text-emerald-600 bg-emerald-50 dark:bg-emerald-950 dark:text-emerald-300" />
@@ -292,8 +324,15 @@ export default function WorkspacePage() {
             <TeamView tenantId={resolvedId} />
           )}
 
-          {active !== 'dashboard' && active !== 'employees' && RESOURCES[active] && (
-            <ResourceView tenantId={resolvedId} resource={RESOURCES[active]} reloadToken={0} />
+          {active !== 'dashboard' && active !== 'employees' && activeResource && (
+            <ResourceView
+              tenantId={resolvedId}
+              resource={activeResource}
+              reloadToken={0}
+              canCreate={isOwner || isSuperAdmin || hasPermission(permissions, MODULE_PERMISSION[active] ?? active, 'create')}
+              canEdit={isOwner || isSuperAdmin || hasPermission(permissions, MODULE_PERMISSION[active] ?? active, 'edit')}
+              canDelete={isOwner || isSuperAdmin || hasPermission(permissions, MODULE_PERMISSION[active] ?? active, 'edit')}
+            />
           )}
         </main>
       </div>

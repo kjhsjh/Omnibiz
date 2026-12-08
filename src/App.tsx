@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import AuthPage from '@/pages/AuthPage';
@@ -15,9 +14,12 @@ function FullScreenLoader() {
 }
 
 function Root() {
-  const { profile } = useAuth();
+  const { profile, memberships } = useAuth();
   if (!profile) return <Navigate to="/signin" replace />;
   if (profile.is_super_admin) return <PlatformAdmin />;
+  if (memberships.length > 0) {
+    return <Navigate to={`/ws/${memberships[0].tenant_id}`} replace />;
+  }
   return <Home />;
 }
 

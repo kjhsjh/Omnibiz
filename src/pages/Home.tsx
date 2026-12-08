@@ -59,12 +59,26 @@ export default function Home() {
     // enable the modules configured for this category
     const cat = categories.find((c) => c.id === categoryId);
     if (cat?.config?.modules?.length) {
-      await supabase.from('tenant_modules').insert(
+      const { error: modulesError } = await supabase.from('tenant_modules').insert(
         cat.config.modules.map((k) => ({ tenant_id: tenant.id, module_key: k, enabled: true }))
       );
+      if (modulesError) {
+        await supabase.from('tenants').delete().eq('id', tenant.id);
+        setError(modulesError.message);
+        setBusy(false);
+        return;
+      }
     }
     // creator becomes the first member (owner role)
-    await supabase.from('tenant_users').insert({ tenant_id: tenant.id, user_id: profile?.id, status: 'active' });
+    const { error: membershipError } = await supabase
+      .from('tenant_users')
+      .insert({ tenant_id: tenant.id, user_id: profile?.id, status: 'active' });
+    if (membershipError) {
+      await supabase.from('tenants').delete().eq('id', tenant.id);
+      setError(membershipError.message);
+      setBusy(false);
+      return;
+    }
     await refresh();
     navigate(`/ws/${tenant.id}`);
   };

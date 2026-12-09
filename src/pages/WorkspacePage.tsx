@@ -13,6 +13,7 @@ import { Card, StatCard, BarChart, Badge, statusTone } from '@/components/ui';
 import { MODULE_ICONS, RESOURCES } from '@/lib/resources';
 import ResourceView from './ResourceView';
 import TeamView from './TeamView';
+import PosView from './PosView';
 import ChangePasswordModal from './ChangePasswordModal';
 
 interface Tenant {
@@ -292,7 +293,11 @@ export default function WorkspacePage() {
             <TeamView tenantId={resolvedId} />
           )}
 
-          {active !== 'dashboard' && active !== 'employees' && RESOURCES[active] && (
+          {active !== 'dashboard' && active === 'pos' && resolvedId && (
+            <PosView tenantId={resolvedId} isOwner={isOwner} />
+          )}
+
+          {active !== 'dashboard' && active !== 'employees' && active !== 'pos' && RESOURCES[active] && (
             <ResourceView tenantId={resolvedId} resource={RESOURCES[active]} reloadToken={0} />
           )}
         </main>

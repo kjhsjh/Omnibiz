@@ -364,11 +364,11 @@ CREATE TABLE IF NOT EXISTS announcements (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT IGNORE INTO business_categories (id, `key`, name, description, icon, config) VALUES
-('00000000-0000-4000-8000-000000000001', 'retail', 'Commerce & Vente', 'Boutiques, magasins et commerce général', 'Store', '{"modules":["dashboard","products","inventory","suppliers","orders","invoices","payments","expenses","customers","branches"]}'),
+('00000000-0000-4000-8000-000000000001', 'retail', 'Commerce & Vente', 'Boutiques, magasins et commerce général', 'Store', '{"modules":["dashboard","pos","products","inventory","suppliers","orders","invoices","payments","expenses","customers","branches"]}'),
 ('00000000-0000-4000-8000-000000000002', 'restaurant', 'Restaurant & Alimentation', 'Restaurants, cafés et services de restauration', 'UtensilsCrossed', '{"modules":["dashboard","pos","products","inventory","orders","invoices","payments","expenses","customers","tables","kitchen"]}'),
 ('00000000-0000-4000-8000-000000000003', 'education', 'Éducation & Formation', 'Écoles, centres de formation et cours particuliers', 'GraduationCap', '{"modules":["dashboard","courses","students","teachers","exams","attendance","expenses","branches"]}'),
-('00000000-0000-4000-8000-000000000004', 'medical', 'Santé', 'Cabinets et centres de santé', 'Stethoscope', '{"modules":["dashboard","customers","appointments","services","invoices","payments","expenses"]}'),
-('00000000-0000-4000-8000-000000000005', 'beauty', 'Beauté & Fitness', 'Spas, salons et instituts de beauté', 'Sparkles', '{"modules":["dashboard","customers","appointments","services","invoices","payments","expenses"]}')
+('00000000-0000-4000-8000-000000000004', 'medical', 'Santé', 'Cabinets et centres de santé', 'Stethoscope', '{"modules":["dashboard","pos","customers","appointments","services","invoices","payments","expenses"]}'),
+('00000000-0000-4000-8000-000000000005', 'beauty', 'Beauté & Fitness', 'Spas, salons et instituts de beauté', 'Sparkles', '{"modules":["dashboard","pos","customers","appointments","services","invoices","payments","expenses"]}')
 ;
 
 INSERT IGNORE INTO platform_modules (id, `key`, name, description, icon, is_core) VALUES

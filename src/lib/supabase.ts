@@ -3,6 +3,7 @@ const SESSION_KEY = 'omnibiz.intranet.session';
 
 type ApiError = { message: string } | null;
 type Result<T> = { data: T; error: ApiError; count?: number | null };
+type RowData = any;
 type AuthUser = { id: string; email: string; full_name: string; locale: string; is_super_admin: boolean };
 export type LocalSession = { access_token: string; expires_at?: string; user: AuthUser };
 
@@ -41,7 +42,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<{ da
   }
 }
 
-class QueryBuilder<T = Record<string, unknown>> implements PromiseLike<Result<T[] | T | null>> {
+class QueryBuilder<T = RowData> implements PromiseLike<Result<RowData[]>> {
   private method: 'GET' | 'POST' | 'PATCH' | 'DELETE' = 'GET';
   private selection = '*';
   private filters: { field: string; value: unknown }[] = [];
@@ -107,24 +108,24 @@ class QueryBuilder<T = Record<string, unknown>> implements PromiseLike<Result<T[
     return this;
   }
 
-  single(): Promise<Result<T>> {
+  single(): Promise<Result<RowData>> {
     this.singleMode = 'single';
-    return this.execute() as Promise<Result<T>>;
+    return this.execute() as Promise<Result<RowData>>;
   }
 
-  maybeSingle(): Promise<Result<T | null>> {
+  maybeSingle(): Promise<Result<RowData | null>> {
     this.singleMode = 'maybeSingle';
-    return this.execute() as Promise<Result<T | null>>;
+    return this.execute() as Promise<Result<RowData | null>>;
   }
 
-  then<TResult1 = Result<T[] | T | null>, TResult2 = never>(
-    onfulfilled?: ((value: Result<T[] | T | null>) => TResult1 | PromiseLike<TResult1>) | null,
+  then<TResult1 = Result<RowData[]>, TResult2 = never>(
+    onfulfilled?: ((value: Result<RowData[]>) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
   ): Promise<TResult1 | TResult2> {
     return this.execute().then(onfulfilled, onrejected);
   }
 
-  private async execute(): Promise<Result<T[] | T | null>> {
+  private async execute(): Promise<Result<RowData[]>> {
     const params = new URLSearchParams();
     if (this.method === 'GET') {
       params.set('select', this.selection);
@@ -143,13 +144,13 @@ class QueryBuilder<T = Record<string, unknown>> implements PromiseLike<Result<T[
       body: this.method === 'GET' ? undefined : JSON.stringify(this.body),
     });
     if (response.error) return { data: null, error: response.error, count: null };
-    let data: T[] | T | null = response.data;
+    let data: RowData[] | RowData | null = response.data;
     if (this.headOnly) data = null;
     if (this.singleMode) {
       const list = Array.isArray(data) ? data : [];
       if (list.length === 0 && this.singleMode === 'maybeSingle') return { data: null, error: null, count: response.data ? list.length : null };
       if (list.length !== 1) return { data: null, error: { message: 'Résultat introuvable ou multiple.' }, count: list.length };
-      data = list[0] as T;
+      data = list[0] as RowData;
     }
     return { data, error: null, count: (response as unknown as { count?: number }).count ?? null };
   }
@@ -167,7 +168,7 @@ async function authenticate(path: string, body: Record<string, unknown>): Promis
 }
 
 export const supabase = {
-  from<T = Record<string, unknown>>(table: string): QueryBuilder<T> {
+  from<T = RowData>(table: string): QueryBuilder<T> {
     return new QueryBuilder<T>(table);
   },
   rpc(name: string): Promise<{ data: null; error: ApiError }> {

@@ -4,6 +4,7 @@ const definition = (columns, options = {}) => ({
   booleans: new Set(options.booleans ?? []),
   scope: options.scope ?? 'tenant',
   module: options.module ?? null,
+  readOnly: options.readOnly ?? false,
 });
 
 export const TABLES = {
@@ -45,6 +46,10 @@ export const TABLES = {
   exams: definition('id tenant_id title subject duration_min status created_at', { module: 'exams' }),
   exam_questions: definition('id tenant_id exam_id question_text options correct_index explanation', { module: 'exams', json: ['options'] }),
   attendance: definition('id tenant_id person_name person_type att_date status', { module: 'attendance' }),
+  // Écrite uniquement par POST /api/pos/checkout (transaction atomique) : lecture seule via l’API générique.
+  pos_sales: definition('id tenant_id seq receipt_no invoice_id order_id customer_id customer_name cashier_id cashier_name payment_method tax_rate tax_amount total amount_tendered change_due line_items created_at', {
+    module: 'orders', json: ['line_items'], readOnly: true,
+  }),
   notifications: definition('id tenant_id title message level read_at created_at', { scope: 'notifications' }),
   audit_logs: definition('id tenant_id user_id action entity details created_at', { scope: 'audit_logs', json: ['details'] }),
   announcements: definition('id title body level created_at', { scope: 'announcements' }),

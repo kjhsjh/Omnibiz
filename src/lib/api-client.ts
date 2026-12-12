@@ -72,6 +72,8 @@ async function request(path: string, init: RequestInit = {}): Promise<{ body: an
 }
 
 export const API_ENDPOINT = API_BASE;
+/** Appel authentifié d'une route API dédiée (ex. /pos/checkout). */
+export { request as apiRequest };
 export const getAccessToken = () => readSession()?.access_token ?? null;
 
 class QueryBuilder implements PromiseLike<ApiResult> {

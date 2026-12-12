@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Moon, Sun, Languages, LogOut, Loader2, LayoutDashboard, Package,
-  ClipboardList, Wallet, BarChart3, TrendingUp, AlertTriangle, UserPlus, KeyRound,
+  ClipboardList, Wallet, BarChart3, TrendingUp, AlertTriangle, UserPlus, KeyRound, Receipt,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
@@ -11,6 +11,8 @@ import { Card, StatCard, BarChart, Badge, statusTone } from '@/components/ui';
 import { INVENTORY_FIELDS, MODULE_ICONS, RESOURCES, type ResourceDef } from '@/lib/resources';
 import ResourceView from './ResourceView';
 import TeamView from './TeamView';
+import PosView from './PosView';
+import ReceiptSettings from './ReceiptSettings';
 import ChangePasswordModal from './ChangePasswordModal';
 
 interface Tenant {
@@ -20,12 +22,20 @@ interface Tenant {
   status: string;
   branding: { primary?: string };
   category_id: string;
+  settings?: Record<string, unknown>;
 }
 interface Category { id: string; name: string; config: { modules: string[] } }
 interface ModuleRow { key: string; name: string }
 type Row = Record<string, unknown>;
 
-const ICONS: Record<string, typeof Package> = { ...MODULE_ICONS, TrendingUp };
+const ICONS: Record<string, typeof Package> = { ...MODULE_ICONS, TrendingUp, receipt: Receipt };
+
+/** Intitulé de la caisse selon le domaine (déduit des modules actifs, comme côté serveur). */
+function posLabel(enabled: string[]) {
+  if (enabled.includes('products')) return enabled.includes('kitchen') || enabled.includes('tables') ? 'Caisse restaurant' : 'Caisse';
+  if (enabled.includes('services')) return 'Caisse prestations';
+  return 'Encaissements';
+}
 const MODULE_PERMISSION: Record<string, string> = { inventory: 'products', pos: 'orders' };
 const INVENTORY_RESOURCE: ResourceDef = {
   key: 'inventory',
@@ -97,14 +107,21 @@ export default function WorkspacePage() {
   useEffect(() => {
     if (!resolvedId || active !== 'dashboard' || !canViewDashboard) return;
     (async () => {
-      const [inv, exp, ord, cus, prod] = await Promise.all([
-        apiClient.from('invoices').select('amount, created_at').eq('tenant_id', resolvedId),
+      const [inv, exp, ord, cus, prod, pay, ordCount] = await Promise.all([
+        apiClient.from('invoices').select('amount, status, created_at').eq('tenant_id', resolvedId),
         apiClient.from('expenses').select('amount').eq('tenant_id', resolvedId),
         apiClient.from('orders').select('id, total, created_at, status, reference').eq('tenant_id', resolvedId).order('created_at', { ascending: false }).limit(8),
         apiClient.from('customers').select('id', { count: 'exact', head: true }).eq('tenant_id', resolvedId),
         apiClient.from('products').select('id, name, stock, low_stock_threshold').eq('tenant_id', resolvedId),
+        apiClient.from('payments').select('amount, invoice_id, created_at').eq('tenant_id', resolvedId),
+        apiClient.from('orders').select('id', { count: 'exact', head: true }).eq('tenant_id', resolvedId),
       ]);
-      const invoices = (inv.data ?? []) as Array<{ amount: number | string; created_at: string }>;
+      // Le chiffre d'affaires = factures payées + encaissements sans facture (ex. domaines sans module Factures).
+      // Les brouillons et factures en retard ne sont pas du chiffre d'affaires.
+      const invoices = [
+        ...((inv.data ?? []) as Array<{ amount: number | string; status: string; created_at: string }>).filter((i) => i.status === 'paid'),
+        ...((pay.data ?? []) as Array<{ amount: number | string; invoice_id: string | null; created_at: string }>).filter((p) => !p.invoice_id),
+      ];
       const expenseList = (exp.data ?? []) as Array<{ amount: number | string }>;
       const revenue = invoices.reduce((s, i) => s + Number(i.amount), 0);
       const expenseTotal = expenseList.reduce((s, e) => s + Number(e.amount), 0);
@@ -127,7 +144,7 @@ export default function WorkspacePage() {
       setStats({
         revenue,
         expenses: expenseTotal,
-        orders: (ord.data ?? []).length,
+        orders: ordCount.count ?? 0,
         customers: cus.count ?? 0,
         products: products.length,
         lowStock: products.filter((p) => p.stock <= p.low_stock_threshold).length,
@@ -148,10 +165,11 @@ export default function WorkspacePage() {
         && (isOwner || isSuperAdmin || hasPermission(permissions, MODULE_PERMISSION[k] ?? k, 'view')))
       .forEach((k) => {
         const mod = modules.find((m) => m.key === k);
-        if (mod) items.push({ key: k, label: mod.name, icon: ICONS[k] ?? Package });
+        if (mod) items.push({ key: k, label: k === 'pos' ? posLabel(enabledKeys) : mod.name, icon: ICONS[k] ?? Package });
       });
     if (isOwner || isSuperAdmin) {
       items.push({ key: 'employees', label: 'Employés', icon: UserPlus });
+      items.push({ key: 'receipt', label: 'Ticket de caisse', icon: Receipt });
     }
     return items;
   }, [enabledKeys, modules, t, isOwner, isSuperAdmin, permissions]);
@@ -322,6 +340,23 @@ export default function WorkspacePage() {
 
           {active !== 'dashboard' && active === 'employees' && isOwner && resolvedId && (
             <TeamView tenantId={resolvedId} />
+          )}
+
+          {active === 'pos' && resolvedId && <PosView tenantId={resolvedId} />}
+
+          {active === 'receipt' && (isOwner || isSuperAdmin) && resolvedId && (
+            <ReceiptSettings
+              tenantId={resolvedId}
+              tenantName={tenant.name}
+              settings={tenant.settings ?? {}}
+              onSaved={(settings) => setTenant((current) => (current ? { ...current, settings } : current))}
+            />
+          )}
+
+          {active !== 'dashboard' && !['employees', 'pos', 'receipt'].includes(active) && !activeResource && (
+            <Card className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+              Ce module est activé pour votre domaine, mais son interface n’est pas encore disponible.
+            </Card>
           )}
 
           {active !== 'dashboard' && active !== 'employees' && activeResource && (

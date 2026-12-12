@@ -5,6 +5,7 @@ import {
   Card, Button, Modal, Field, inputClass, DataTable, PageHeader, SearchInput, Badge, statusTone,
 } from '@/components/ui';
 import type { ResourceDef, FieldDef } from '@/lib/resources';
+import { PAYMENT_LABELS, buildReceiptHtml, normalizeReceipt, printHtml, type Ticket } from '@/lib/receipt';
 
 type Row = Record<string, unknown>;
 
@@ -103,56 +104,29 @@ export default function ResourceView({
   };
 
   const printReceipt = async (row: Row) => {
-    const printWindow = window.open('', '_blank', 'width=420,height=760');
-    if (!printWindow) {
-      setError('Autorisez les fenêtres contextuelles pour imprimer le ticket.');
-      return;
-    }
-
-    const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-    })[char] ?? char);
     const customerId = String(row.customer_id ?? '');
     const [tenantRes, customerRes, paymentsRes] = await Promise.all([
-      apiClient.from('tenants').select('name, owner_email').eq('id', tenantId).maybeSingle(),
+      apiClient.from('tenants').select('name, settings').eq('id', tenantId).maybeSingle(),
       customerId
-        ? apiClient.from('customers').select('name, email, phone').eq('tenant_id', tenantId).eq('id', customerId).maybeSingle()
+        ? apiClient.from('customers').select('name').eq('tenant_id', tenantId).eq('id', customerId).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
       apiClient.from('payments').select('amount, method, created_at').eq('tenant_id', tenantId).eq('invoice_id', String(row.id)).order('created_at'),
     ]);
-    const formatAmount = (value: unknown) => new Intl.NumberFormat('fr-FR', {
-      style: 'currency', currency: 'EUR', minimumFractionDigits: 2,
-    }).format(Number(value ?? 0));
-    const issuedAt = row.created_at ? new Date(String(row.created_at)).toLocaleString('fr-FR') : '—';
-    const paymentRows = ((paymentsRes.data ?? []) as Array<{ method?: string; created_at?: string; amount?: number | string }>).map((payment) =>
-      `<p class="line"><span>${esc(payment.method)}${payment.created_at ? ` · ${esc(new Date(payment.created_at).toLocaleDateString('fr-FR'))}` : ''}</span><span>${formatAmount(payment.amount)}</span></p>`
-    ).join('');
-    const customer = customerRes.data;
-    const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Ticket ${esc(row.number)}</title><style>
-      @page{size:80mm auto;margin:4mm}*{box-sizing:border-box}body{width:72mm;margin:0 auto;color:#111;font:12px/1.4 Arial,sans-serif}
-      h1{font-size:18px;margin:0 0 4px;text-align:center}h2{font-size:14px;margin:12px 0 6px;text-align:center}
-      p{margin:3px 0}.muted{text-align:center;color:#555}.rule{border:0;border-top:1px dashed #555;margin:10px 0}
-      .line{display:flex;justify-content:space-between;gap:8px}.total{font-weight:bold;font-size:15px;margin-top:8px}
-      footer{text-align:center;margin-top:16px;font-size:11px;color:#555}@media screen{body{padding:12px}}
-    </style></head><body>
-      <h1>${esc(tenantRes.data?.name ?? 'Facture')}</h1>
-      <p class="muted">Ticket de caisse</p>
-      <hr class="rule">
-      <p><strong>Facture :</strong> ${esc(row.number || row.id)}</p>
-      <p><strong>Date :</strong> ${esc(issuedAt)}</p>
-      <p><strong>Statut :</strong> ${esc(row.status)}</p>
-      ${customer ? `<hr class="rule"><p><strong>Client :</strong> ${esc(customer.name)}</p>${customer.email ? `<p>${esc(customer.email)}</p>` : ''}${customer.phone ? `<p>${esc(customer.phone)}</p>` : ''}` : ''}
-      <hr class="rule"><p class="line"><span>Montant total</span><span>${formatAmount(row.amount)}</span></p>
-      ${paymentRows ? `<h2>Règlements</h2>${paymentRows}` : ''}
-      <p class="line total"><span>Total facture</span><span>${formatAmount(row.amount)}</span></p>
-      ${tenantRes.data?.owner_email ? `<footer>${esc(tenantRes.data.owner_email)}</footer>` : '<footer>Merci de votre confiance</footer>'}
-    </body></html>`;
-    printWindow.document.open();
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.onafterprint = () => printWindow.close();
-    printWindow.focus();
-    printWindow.setTimeout(() => printWindow.print(), 300);
+    const config = normalizeReceipt((tenantRes.data?.settings as { receipt?: unknown } | null)?.receipt);
+    const amount = Number(row.amount ?? 0);
+    const ticket: Ticket = {
+      receipt_no: String(row.number || row.id),
+      created_at: row.created_at ? String(row.created_at) : null,
+      customer_name: customerRes.data?.name ? String(customerRes.data.name) : undefined,
+      status: String(row.status ?? ''),
+      total: amount,
+      lines: [{ label: `Facture ${row.number || ''}`.trim(), qty: 1, unit_price: amount, total: amount }],
+      payments: ((paymentsRes.data ?? []) as Array<{ method?: string; created_at?: string; amount?: number | string }>).map((p) => ({
+        label: `${PAYMENT_LABELS[p.method ?? ''] ?? p.method ?? ''}${p.created_at ? ` · ${new Date(p.created_at).toLocaleDateString('fr-FR')}` : ''}`,
+        amount: Number(p.amount ?? 0),
+      })),
+    };
+    printHtml(buildReceiptHtml({ shop: String(tenantRes.data?.name ?? 'Facture'), title: 'Ticket de caisse', ticket, config }));
   };
 
   const filtered = rows.filter((r) =>

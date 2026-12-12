@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pool, migrateDatabase, pingDatabase } from './db.js';
 import { createDataRouter, HttpError } from './data-api.js';
+import { createPosRouter } from './pos.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(here, '..');
@@ -168,6 +169,7 @@ authRouter.post('/auth/bootstrap-super-admin', authLimiter, requireAuth, async (
 
 app.use('/api', authRouter);
 app.use('/api/query', memberLimiter, requireAuth, createDataRouter((_req, _res, next) => next()));
+app.use('/api/pos', createPosRouter(requireAuth));
 
 app.post('/api/tenant-users', memberLimiter, requireAuth, async (req, res, next) => {
   const action = String(req.body?.action ?? 'add');

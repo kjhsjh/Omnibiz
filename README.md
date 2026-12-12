@@ -78,3 +78,21 @@ npm run lint
 ```
 
 `npm run db:migrate` est idempotent au niveau des migrations numérotées. `npm run start` démarre l’API et sert `dist/` si le frontend a été compilé; en environnement production, utilisez plutôt l’image Docker fournie.
+
+## Caisse (POS) et ticket de caisse
+
+Le module **Caisse** est disponible dans les 7 domaines (migration `003_pos.sql`, qui l'ajoute aussi aux espaces existants). Il s'adapte au domaine d'après les modules actifs de l'espace :
+
+| Modules actifs | Catalogue de la caisse | Écritures |
+| --- | --- | --- |
+| `products` (commerce, restaurant) | Produits (prix lus en base) | Commande + lignes (si `orders`), facture payée, paiement, **stock décrémenté** si `inventory` est actif |
+| `services` (beauté/fitness, services) | Services | Facture payée, paiement |
+| aucun des deux (éducation, crèche, préparation aux examens) | Lignes libres (frais, inscriptions…) | Facture payée si `invoices`, sinon paiement seul |
+
+La vente est enregistrée par `POST /api/pos/checkout` dans **une seule transaction MySQL** : prix et stock sont recalculés côté serveur (le client n'envoie jamais de prix pour un produit ou un service), les ventes d'un espace sont sérialisées (numérotation sans trou, stock fiable) et un `client_ref` rend l'appel idempotent. Les droits sont ceux du module Commandes (`orders.*`) ou `pos.*`. Chaque vente garde un instantané (`pos_sales`, lecture seule via l'API générique) : les réimpressions sont fidèles.
+
+Le propriétaire règle son ticket dans **Ticket de caisse** (en-tête, pied de page, devise, TVA incluse, papier 58/80 mm, police, champs affichés) avec aperçu et ticket de test. Les réglages sont stockés dans `tenants.settings.receipt` et **revalidés côté serveur**. Le même modèle sert à l'impression des factures.
+
+Tests : `npm test` exécute les tests unitaires ; avec `TEST_MYSQL=1` et une base MySQL vide accessible via les variables `MYSQL_*`, `server/tests/pos.integration.test.js` démarre le vrai serveur et vérifie ventes, stock, isolation entre espaces et droits (la CI fournit un MySQL 8.4).
+
+Notes : les montants des ventes sont en TTC ; il n'y a pas encore d'annulation/remboursement ni de remise ; les libellés de la caisse sont en français.

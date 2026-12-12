@@ -4,7 +4,10 @@ import { readFile } from 'node:fs/promises';
 import { TABLES, RELATIONS } from '../tables.js';
 import { projection } from '../data-api.js';
 
-const schema = await readFile(new URL('../migrations/001_schema.sql', import.meta.url), 'utf8');
+const schema = [
+  await readFile(new URL('../migrations/001_schema.sql', import.meta.url), 'utf8'),
+  await readFile(new URL('../migrations/003_pos.sql', import.meta.url), 'utf8'),
+].join('\n');
 const dataApi = await readFile(new URL('../data-api.js', import.meta.url), 'utf8');
 const importer = await readFile(new URL('../scripts/import-supabase.js', import.meta.url), 'utf8');
 const dbConfig = await readFile(new URL('../db.js', import.meta.url), 'utf8');

@@ -2,6 +2,7 @@ import express from 'express';
 import { randomUUID } from 'node:crypto';
 import { pool } from './db.js';
 import { TABLES, RELATIONS, quoteIdentifier } from './tables.js';
+import { sanitizeTenantSettings } from './receipt-config.js';
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -165,14 +166,15 @@ const TENANT_REFERENCES = {
 };
 
 const DELETE_REFERENCE_CLEANUP = {
-  customers: [['orders', 'customer_id'], ['invoices', 'customer_id'], ['appointments', 'customer_id']],
+  customers: [['orders', 'customer_id'], ['invoices', 'customer_id'], ['appointments', 'customer_id'], ['pos_sales', 'customer_id']],
   products: [['order_items', 'product_id']],
-  invoices: [['payments', 'invoice_id']],
+  invoices: [['payments', 'invoice_id'], ['pos_sales', 'invoice_id']],
+  orders: [['pos_sales', 'order_id']],
   services: [['appointments', 'service_id']],
 };
 
 const TENANT_DELETE_ORDER = [
-  'tenant_users', 'tenant_modules', 'order_items', 'payments', 'exam_questions',
+  'tenant_users', 'tenant_modules', 'pos_sales', 'order_items', 'payments', 'exam_questions',
   'appointments', 'attendance', 'invoices', 'orders', 'expenses', 'products',
   'suppliers', 'customers', 'product_categories', 'branches', 'services', 'courses',
   'students', 'teachers', 'exams', 'notifications', 'audit_logs', 'roles',
@@ -276,6 +278,7 @@ function prepareValues(table, row) {
     if (!meta.columns.has(key)) throw new HttpError(400, `Champ non autorisé : ${key}`);
     if (meta.json.has(key) && result[key] !== null && typeof result[key] !== 'string') result[key] = JSON.stringify(result[key]);
   }
+  if (table === 'tenants' && Object.hasOwn(result, 'settings')) result.settings = sanitizeTenantSettings(result.settings);
   if (!result.id) result.id = randomUUID();
   if (table === 'profiles' && Object.hasOwn(result, 'is_super_admin')) {
     throw new HttpError(403, 'Le rôle Super Admin ne peut pas être modifié via l’API de données.');
@@ -288,6 +291,10 @@ async function ensureWriteAllowed(connection, table, rows, user, grants, action)
   for (const row of rows) {
     if (table === 'tenants' && action === 'create') {
       if (row.owner_id !== user.id && !user.is_super_admin) throw new HttpError(403, 'Vous ne pouvez créer qu’un espace dont vous êtes propriétaire.');
+    }
+    if (table === 'tenants' && action === 'create' && !user.is_super_admin
+      && (row.plan_id != null || (row.status !== undefined && row.status !== 'active'))) {
+      throw new HttpError(403, 'Le plan et le statut d’un espace sont réservés au Super Admin.');
     }
     if (table === 'tenants' && action === 'edit' && row.owner_id !== undefined && row.owner_id !== user.id && !user.is_super_admin) {
       throw new HttpError(403, 'Seul un Super Admin peut transférer la propriété d’un espace.');
@@ -309,6 +316,30 @@ async function ensureWriteAllowed(connection, table, rows, user, grants, action)
       }
     }
     await validateTenantReferences(connection, table, row);
+  }
+}
+
+const OWNER_EDITABLE_TENANT_COLUMNS = new Set(['name', 'branding', 'settings']);
+
+/**
+ * Garde-fous des mises à jour. Le chemin `update` n'appelait pas ensureWriteAllowed :
+ * un propriétaire pouvait donc changer owner_id, plan_id, status ou category_id de son espace,
+ * et un utilisateur l'e-mail de son profil sans vérification.
+ */
+async function assertUpdateAllowed(connection, table, payload, existing, user) {
+  if (table === 'tenants' && !user.is_super_admin) {
+    const forbidden = Object.keys(payload).filter((column) => !OWNER_EDITABLE_TENANT_COLUMNS.has(column));
+    if (forbidden.length) {
+      throw new HttpError(403, `Seul un Super Admin peut modifier : ${forbidden.join(', ')}.`);
+    }
+  }
+  if (table === 'profiles' && payload.email !== undefined) {
+    for (const row of existing) {
+      const [accounts] = await connection.execute('SELECT email FROM auth_users WHERE id=? LIMIT 1', [row.id]);
+      if (accounts.length && String(accounts[0].email).toLowerCase() !== String(payload.email).trim().toLowerCase()) {
+        throw new HttpError(400, 'Le changement d’adresse doit passer par un parcours de vérification dédié.');
+      }
+    }
   }
 }
 
@@ -356,6 +387,7 @@ async function executeQuery(body, user) {
   if (!meta) throw new HttpError(400, `Table inconnue : ${table}`);
   const operation = body.operation ?? 'select';
   if (!['select', 'insert', 'upsert', 'update', 'delete'].includes(operation)) throw new HttpError(400, 'Opération invalide.');
+  if (meta.readOnly && operation !== 'select') throw new HttpError(403, 'Cette table est en lecture seule via l’API générique.');
   const connection = await pool.getConnection();
   try {
     const grants = await loadTenantGrants(connection, user);
@@ -414,6 +446,7 @@ async function executeQuery(body, user) {
       delete payload.id;
       if (!Object.keys(payload).length) throw new HttpError(400, 'Aucune colonne à mettre à jour.');
       const existing = await validateExistingRows(connection, table, filterResult, user, grants, 'edit');
+      await assertUpdateAllowed(connection, table, payload, existing, user);
       if (existing.length) {
         if (Object.hasOwn(payload, 'tenant_id') && existing.some((row) => row.tenant_id !== payload.tenant_id)) {
           throw new HttpError(400, 'Le déplacement d’une ligne vers un autre espace est interdit.');
@@ -429,7 +462,7 @@ async function executeQuery(body, user) {
         if (body.returning) {
           const selection = parseSelection(body.columns ?? '*', table);
           const scopedFilters = buildFilters([{ column: 'id', operator: 'in', value: ids }], table);
-          const [rows] = await selectRows(connection, table, scopedFilters, user, grants, null, 500, false);
+          const { rows } = await selectRows(connection, table, scopedFilters, user, grants, null, 500, false);
           resultData = await shapeRows(connection, table, rows, selection, user, grants);
         }
       } else if (body.returning) resultData = [];
